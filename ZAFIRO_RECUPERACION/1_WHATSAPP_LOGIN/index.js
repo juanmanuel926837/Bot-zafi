@@ -27,7 +27,13 @@ function exportSessionToBase64() {
 }
 
 async function startLogin() {
-    const { state, saveCreds } = await useMultiFileAuthState('./auth_session');
+    // 🧹 Destruir cualquier rastro de sesiones viejas para obligar a un nuevo QR
+    const sessionPath = './auth_session';
+    if (fs.existsSync(sessionPath)) {
+        fs.rmSync(sessionPath, { recursive: true, force: true });
+    }
+
+    const { state, saveCreds } = await useMultiFileAuthState(sessionPath);
 
     const sock = makeWASocket({
         auth: state,
