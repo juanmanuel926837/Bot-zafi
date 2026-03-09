@@ -260,10 +260,8 @@ async function handleMessage(msg) {
   }
 
   // ─── OTRO TIPO ──────────────────────────────────────────────────────
-  await sendReply(from,
-    '🎤 Envíame un *audio* para agendar\n💬 O escribe un *texto* para chatear con IA',
-    msg
-  );
+  // Ignorar silenciosamente otros tipos de mensajes (stickers, reacciones, etc)
+  console.log(`[DEBUG] Ignorando mensaje de tipo no soportado: ${Object.keys(messageContent).join(', ')}`);
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
