@@ -450,6 +450,13 @@ async function handleDocument(msg, from) {
     // 2. Guardar archivo temporalmente
     const tmpDir = './tmp';
     if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir);
+
+    // FIX: Evitar archivos huérfanos si el usuario sube otro PDF sin haber elegido opción del anterior
+    const previousSessionDoc = getUserDocData(from);
+    if (previousSessionDoc && previousSessionDoc.docPath) {
+      try { fs.unlinkSync(previousSessionDoc.docPath); } catch (e) { /* ignorar */ }
+    }
+
     tmpPath = path.join(tmpDir, fileName);
     fs.writeFileSync(tmpPath, buffer);
 
