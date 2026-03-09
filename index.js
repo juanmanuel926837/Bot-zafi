@@ -271,7 +271,6 @@ async function handleAudio(msg, from) {
   let tmpPath = null;
   try {
     console.log('🎤 Procesando audio...');
-    await sendReply(from, '🎧 *Procesando tu audio...* Dame un momento.', msg);
 
     // 1. Descargar el audio
     const buffer = await downloadMediaMessage(msg, 'buffer', {});
@@ -296,10 +295,10 @@ async function handleAudio(msg, from) {
       return;
     }
 
-    // Responder con la transcripción
-    await sendReply(from, `📝 *Escuché:* "${transcription}"\n\n🧠 _Procesando intención..._`, msg);
+    // Responder solo con la confirmación de lo que se escuchó
+    await sendReply(from, `📝 *Escuché:* "${transcription}"`, msg);
 
-    // ─── DELEGAMOS EL RUTEO Y LA IA AL MANEJADOR CENTRAL DE TEXTO ───
+    // 4. Pasar a procesamiento de texto normal
     await handleText(transcription, from, msg, true);
 
   } catch (error) {
@@ -589,17 +588,28 @@ async function handleText(text, from, msg, isAudio = false) {
 
     // ─── Flujo STATE_NORMAL (Comandos Básicos) ────────────────────
     if (['hola', 'hi', 'hello', 'hey', 'inicio'].includes(lower)) {
-      await sendReply(from, '👋 *Hola, soy Zafiro 💎. ¿Qué quieres que agende o anote por ti?*', msg);
+      await sendReply(from, '👋 *Hola, soy Zafiro 💎.*\nPuedes pedirme comandos escribiendo *ayuda* o mandarme tu solicitud directamente.', msg);
       return;
     }
 
-    if (['menu', 'menú'].includes(lower)) {
+    const menuAliases = ['menu', 'menú', 'ayuda', 'help', 'comandos', 'dame los comandos', 'que puedes hacer', 'qué puedes hacer', 'opciones'];
+    if (menuAliases.some(alias => lower.includes(alias))) {
       await sendReply(from,
         '📋 *MENÚ ZAFIRO* 💎\n\n' +
-        '🎤 *Enviar audio* → Agendar evento\n' +
-        '💬 *Escribir texto* → Chat con IA\n' +
-        '📅 *"agendar [detalle]"* → Agendar por texto\n\n' +
-        '📌 *Comandos:* menu | estado | ayuda',
+        '📅 *AGENDADOR (Por Voz o Texto)*\n' +
+        '   🎤 Envía un audio directo\n' +
+        '   _ej: "Reunión con Juan mañana a las 3"_\n\n' +
+        '🧠 *IA CONVERSACIONAL*\n' +
+        '   💬 *Activa el Modo Súper Inteligente*\n' +
+        '   (Chateo libre, lectura de fotos, preguntas complejas)\n\n' +
+        '📄 *LECTOR DE PDF (Informes y PPTs)*\n' +
+        '   📤 Envíame cualquier PDF\n' +
+        '   (Te genero resúmenes, PDF ejecutivo o PowerPoint)\n\n' +
+        '📡 *RADAR DE NOTICIAS IA*\n' +
+        '   📰 Escribe *!radar*\n' +
+        '   (Resumen de lanzamientos IA del día)\n\n' +
+        '📊 *ESTADO DEL BOT*\n' +
+        '   ⚙️ Escribe *estado*',
         msg
       );
       return;
@@ -613,7 +623,7 @@ async function handleText(text, from, msg, isAudio = false) {
         `🟢 Bot: Activo\n` +
         `⏱️ Uptime: ${uptime} minutos\n` +
         `📨 Mensajes: ${messagesProcessed}\n` +
-        `🧠 IA: Groq (gratis)\n` +
+        `🧠 IA: Groq / Gemini\n` +
         `📅 Calendar: Configurado\n` +
         `⏰ ${hora}`,
         msg
@@ -621,31 +631,13 @@ async function handleText(text, from, msg, isAudio = false) {
       return;
     }
 
-    if (['ayuda', 'help'].includes(lower)) {
-      await sendReply(from,
-        '❓ *CÓMO USAR EL BOT*\n\n' +
-        '1️⃣ *Agendar por voz:*\n' +
-        '   🎤 Envía un audio con los detalles\n' +
-        '   _"Reunión con Juan mañana a las 3pm"_\n\n' +
-        '2️⃣ *Chatear con IA:*\n' +
-        '   💬 Escribe cualquier pregunta\n\n' +
-        '3️⃣ *Agendar por texto:*\n' +
-        '   📝 *agendar* Reunión mañana 3pm\n\n' +
-        '4️⃣ *Noticias IA (Radar):*\n' +
-        '   📰 Escribe *!radar* para un resumen',
-        msg
-      );
-      return;
-    }
-
-    if (lower === '!radar' || lower === 'noticias') {
+    if (lower === '!radar' || lower === 'noticias' || lower === 'radar') {
       await sendReply(from, '📡 _Buscando las noticias más frescas del mundo IA..._', msg);
       try {
         const digest = await getAINewsDigest();
         await sendReply(from, digest, msg);
-      } catch (err) {
-        console.error('❌ Error Radar IA manual:', err.message);
-        await sendReply(from, '❌ No pude obtener noticias en este momento. Intenta de nuevo.', msg);
+      } catch (e) {
+        await sendReply(from, '❌ Ocurrió un error leyendo el radar: ' + e.message, msg);
       }
       return;
     }
