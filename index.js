@@ -301,94 +301,13 @@ async function handleAudio(msg, from) {
       return;
     }
 
-    const lowerTrans = transcription.toLowerCase();
-    const currentState = getUserState(from);
+    // Responder con la transcripción
+    await sendReply(from, `📝 *Escuché:* "${transcription}"\n\n🧠 _Procesando intención..._`, msg);
 
-    // ─── Orquestador: Interceptor de Comandos por Voz ─────────────
-    if (lowerTrans.includes('activa el modo súper') || lowerTrans.includes('modo súper inteligente')) {
-      setUserState(from, STATE_GEMINI);
-      userSessions[from].geminiHistory = [];
-      await sendReply(from, `📝 *Escuché:* "${transcription}"\n\n🧠 *Modo Súper Inteligente ACTIVADO (por voz)*\nGemini te asiste desde ahora sin tocar el Calendario.\nDi o escribe "Salir de este modo" para regresar.`, msg);
-      return;
-    }
-
-    if (lowerTrans.includes('salir del modo') || lowerTrans.includes('salir de este modo') || lowerTrans.includes('volver al modo normal')) {
-      setUserState(from, STATE_NORMAL);
-      userSessions[from].geminiHistory = [];
-      await sendReply(from, `📝 *Escuché:* "${transcription}"\n\n✅ *Modo Súper Inteligente DESACTIVADO*\nDe vuelta al Agendador de Google Calendar.`, msg);
-      return;
-    }
-
-    // ─── Ruteo según el Estado Actual ─────────────────────────────
-    if (currentState === STATE_GEMINI) {
-      await sendReply(from, `📝 *Escuché:* "${transcription}"\n\n🧠 _[Zafiro Experta]_ Pensando...`, msg);
-      if (!userSessions[from].geminiHistory) userSessions[from].geminiHistory = [];
-      const aiResponse = await chatWithGemini(transcription, userSessions[from].geminiHistory);
-      userSessions[from].geminiHistory.push({ role: "user", parts: [{ text: transcription }] });
-      userSessions[from].geminiHistory.push({ role: "model", parts: [{ text: aiResponse }] });
-      await sendReply(from, aiResponse, msg);
-      return;
-    }
-
-    if (currentState === STATE_NOTEBOOKLM) {
-      await sendReply(from, `📝 *Escuché un audio en modo NLM...*\n_(Usa los números 1, 2 o 3 en texto para generar artefactos, o di "salir del modo")_`, msg);
-      return;
-    }
-
-    // ─── Flujo STATE_NORMAL (Audio a Calendario/Chat) ─────────────
-    await sendReply(from,
-      `📝 *Escuché:*\n"${transcription}"\n\n🧠 _Analizando intención..._`,
-      msg
-    );
-
-    // 4. Analizar con IA
-    const eventDetails = await analyzeText(transcription);
-
-    // Si la IA detecta que no es un evento, respondemos como chat
-    if (eventDetails.is_event === false) {
-      const aiResponse = await chatWithAI(transcription);
-      await sendReply(from, aiResponse, msg);
-      return;
-    }
-
-    if (eventDetails.error) {
-      await sendReply(from, '⚠️ La IA tuvo dificultades, pero intentaré agendar.', msg);
-    }
-
-    // 5. Crear evento en Calendar
-    try {
-      const eventLink = await createEvent(eventDetails);
-      const dateStr = new Date(eventDetails.start).toLocaleString('es-ES', {
-        timeZone: 'America/Lima',
-        weekday: 'long',
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      });
-
-      await sendReply(from,
-        `✅ *¡Evento agendado!*\n\n` +
-        `📌 *${eventDetails.summary}*\n` +
-        `📅 ${dateStr}\n` +
-        `📝 ${eventDetails.description || ''}\n\n` +
-        `🔗 ${eventLink}`,
-        msg
-      );
-    } catch (calendarError) {
-      const errMsg = calendarError.response?.data?.error?.message
-        || calendarError.message || 'Error desconocido';
-
-      if (errMsg.includes('invalid_grant') || errMsg.includes('Token') || errMsg.includes('token')) {
-        await sendReply(from,
-          '⚠️ El acceso a Google Calendar expiró.\nEl admin debe ejecutar: *npm run token*',
-          msg
-        );
-      } else {
-        await sendReply(from, `❌ Error al agendar: ${errMsg}`, msg);
-      }
-    }
+    // ─── DELEGAMOS EL RUTEO Y LA IA AL MANEJADOR CENTRAL DE TEXTO ───
+    // Esto asegura que los audios compartan exactamente las mismas reglas y
+    // capacidades de inteligencia que los textos (Gemini, Calendario y NotebookLM).
+    await handleText(transcription, from, msg, true);
 
   } catch (error) {
     console.error('❌ Error procesando audio:', error);
@@ -559,12 +478,22 @@ async function handleDocument(msg, from) {
 // ═══════════════════════════════════════════════════════════════════════════
 // ║                       PROCESAR TEXTO                                  ║
 // ═══════════════════════════════════════════════════════════════════════════
-async function handleText(text, from, msg) {
+async function handleText(text, from, msg, isAudio = false) {
   try {
     const lower = text.toLowerCase().trim();
-    console.log(`💬 Texto: "${text}"`);
+    if (!isAudio) {
+      console.log(`💬 Texto: "${text}"`);
+    }
 
     const currentState = getUserState(from);
+
+    // ─── Orquestador: Interceptor de Comandos de NLM Globales ─────────────
+    const isNlmIntent = lower.includes('infografía') || lower.includes('infografia') || lower.includes('reporte') || lower.includes('podcast') || lower.includes('resumen visual');
+    if (isNlmIntent && currentState !== STATE_NOTEBOOKLM) {
+      setUserState(from, STATE_NOTEBOOKLM);
+      await sendReply(from, '📚 *Modo Documentos (NotebookLM) ACTIVADO*\n\n¡Genial! Para crear eso que me pides, por favor *envíame el documento PDF* primero.', msg);
+      return;
+    }
 
     // ─── Orquestador: Interceptor de Comandos de Estado ─────────────
     if (lower.includes('activa el modo súper inteligente') ||
@@ -592,7 +521,7 @@ async function handleText(text, from, msg) {
 
     // ─── Ruteo según el Estado Actual ─────────────────────────────
     if (currentState === STATE_GEMINI) {
-      await sendReply(from, '🧠 _[Zafiro Experta]_ Procesando...', msg);
+      if (!isAudio) await sendReply(from, '🧠 _[Zafiro Experta]_ Pensando...', msg);
       if (!userSessions[from].geminiHistory) userSessions[from].geminiHistory = [];
       const aiResponse = await chatWithGemini(text, userSessions[from].geminiHistory);
       userSessions[from].geminiHistory.push({ role: "user", parts: [{ text: text }] });
@@ -602,7 +531,7 @@ async function handleText(text, from, msg) {
     }
 
     if (currentState === STATE_NOTEBOOKLM) {
-      if (['salir', 'salir del modo', 'volver', 'cancelar'].includes(lower)) {
+      if (['salir', 'salir del modo', 'volver', 'cancelar'].some(cmd => lower.includes(cmd))) {
         setUserState(from, STATE_NORMAL);
         setUserNotebookId(from, null);
         await sendReply(from, '✅ Cerré tu carpeta en NotebookLM. ¿En qué más te ayudo?', msg);
@@ -616,17 +545,22 @@ async function handleText(text, from, msg) {
         return;
       }
 
-      // ── Mapeo de Selección ──
+      // ── Comprensión de Lenguaje Natural para opciones ──
+      let selKey = text.trim();
+      if (lower.includes('infografía') || lower.includes('infografia') || lower.includes('visual')) selKey = '1';
+      else if (lower.includes('reporte') || lower.includes('pdf')) selKey = '2';
+      else if (lower.includes('audio') || lower.includes('podcast') || lower.includes('mp3')) selKey = '3';
+
       const optionMap = {
         '1': { type: 'infographic', name: 'Infografía Visual' },
         '2': { type: 'report', name: 'Reporte' },
         '3': { type: 'audio', name: 'Podcast / Audio' }
       };
 
-      const selected = optionMap[text.trim()];
+      const selected = optionMap[selKey];
 
       if (!selected) {
-        await sendReply(from, '❓ Ingresa solo un número (1, 2 o 3) o escribe "Salir".', msg);
+        await sendReply(from, '❓ Por favor, responde con el número (1, 2 o 3) o dime "Quiero una infografía". Escribe "Salir" para terminar.', msg);
         return;
       }
 
@@ -746,35 +680,61 @@ async function handleText(text, from, msg) {
       return;
     }
 
-    // ─── Agendar por texto ──────────────────────────────────────────
-    if (lower.startsWith('agendar ') || lower.startsWith('agenda ')) {
-      const eventText = text.replace(/^(agendar|agenda)\s+/i, '');
-      await sendReply(from, '🧠 _Analizando tu evento..._', msg);
+    // ─── Flujo NORMAL (Comandos Mágicos o Chat) ────────────────
 
-      const eventDetails = await analyzeText(eventText);
+    // ¿Intentamos agendar un evento?
+    // Si es audio, SIEMPRE lo evaluamos porque el usuario habla naturalmente.
+    // Si es texto, solo si empieza con "agendar ...".
+    let isEventIntent = false;
+    let textToAnalyze = text;
 
-      try {
-        const eventLink = await createEvent(eventDetails);
-        const dateStr = new Date(eventDetails.start).toLocaleString('es-ES', {
-          timeZone: 'America/Lima',
-          weekday: 'long', year: 'numeric', month: 'long',
-          day: 'numeric', hour: '2-digit', minute: '2-digit',
-        });
-
-        await sendReply(from,
-          `✅ *¡Evento agendado!*\n\n` +
-          `📌 *${eventDetails.summary}*\n` +
-          `📅 ${dateStr}\n` +
-          `🔗 ${eventLink}`,
-          msg
-        );
-      } catch (err) {
-        await sendReply(from, `❌ Error al agendar: ${err.message}`, msg);
-      }
-      return;
+    if (isAudio) {
+      isEventIntent = true;
+    } else if (lower.startsWith('agendar ') || lower.startsWith('agenda ')) {
+      isEventIntent = true;
+      textToAnalyze = text.replace(/^(agendar|agenda)\s+/i, '');
     }
 
-    // ─── Chat con IA ────────────────────────────────────────────────
+    if (isEventIntent) {
+      if (!isAudio) await sendReply(from, '🧠 _Analizando tu evento..._', msg);
+
+      const eventDetails = await analyzeText(textToAnalyze);
+
+      // Si Groq determina que efectivamente ES un evento
+      if (eventDetails.is_event !== false && !eventDetails.error) {
+        try {
+          const eventLink = await createEvent(eventDetails);
+          const dateStr = new Date(eventDetails.start).toLocaleString('es-ES', {
+            timeZone: 'America/Lima',
+            weekday: 'long', year: 'numeric', month: 'long',
+            day: 'numeric', hour: '2-digit', minute: '2-digit',
+          });
+
+          await sendReply(from,
+            `✅ *¡Evento agendado!*\n\n` +
+            `📌 *${eventDetails.summary}*\n` +
+            `📅 ${dateStr}\n` +
+            `📝 ${eventDetails.description || ''}\n\n` +
+            `🔗 ${eventLink}`,
+            msg
+          );
+          return;
+        } catch (calendarError) {
+          const errMsg = calendarError.response?.data?.error?.message || calendarError.message || 'Error desconocido';
+          if (errMsg.includes('invalid_grant') || errMsg.includes('Token') || errMsg.includes('token')) {
+            await sendReply(from, '⚠️ El acceso a Google Calendar expiró.\nEl admin debe iniciar sesión de nuevo.', msg);
+          } else {
+            await sendReply(from, `❌ Error al agendar: ${errMsg}`, msg);
+          }
+          return;
+        }
+      }
+
+      // Si la IA detecta que el audio/texto NO era un evento (ej. "hola qué tal"), 
+      // dejamos que caiga al Chat de Groq normal abajo.
+    }
+
+    // ─── Chat con IA Rápida ────────────────────────────────────────
     const aiResponse = await chatWithAI(text);
     await sendReply(from, aiResponse, msg);
 
