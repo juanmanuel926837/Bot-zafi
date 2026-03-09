@@ -847,8 +847,8 @@ app.listen(PORT, async () => {
   // ═════════════════════════════════════════════════════
   // ║            CRON: RADAR IA CADA 6 HORAS                        ║
   // ═════════════════════════════════════════════════════
-  // Ejecutar a las 7am, 1pm, 7pm y 1am (hora Lima)
-  cron.schedule('0 7,13,19,1 * * *', async () => {
+  // Ejecutar a las 10am, 12pm, 4pm y 6pm (hora Lima)
+  cron.schedule('0 10,12,16,18 * * *', async () => {
     try {
       console.log('📡 [Cron] Iniciando Radar IA automático...');
       // Enviar a todos los dueños autorizados
