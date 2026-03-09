@@ -410,12 +410,15 @@ async function handleImage(msg, from) {
 // ║                       PROCESAR DOCUMENTO (PPT / PDF)                  ║
 // ═══════════════════════════════════════════════════════════════════════════
 async function handleDocument(msg, from) {
+  let tmpPath = null;
   try {
     const docMsg = msg.message.documentMessage;
-    const fileName = docMsg.fileName || `documento_${Date.now()}.pdf`;
+    // Añadir timestamp al nombre para evitar colisiones
+    const rawName = docMsg.fileName || 'documento.pdf';
+    const fileName = `${Date.now()}_${rawName.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
 
-    console.log(`📄 Procesando documento: ${fileName}`);
-    await sendReply(from, `📥 *Recibido:* ${fileName}\n\n🧠 _Analizando con Gemini..._\nEsto puede tomar un momento.`, msg);
+    console.log(`📄 Procesando documento: ${rawName}`);
+    await sendReply(from, `📥 *Recibido:* ${rawName}\n\n🧠 _Analizando con Gemini..._\nEsto puede tomar un momento.`, msg);
 
     // 1. Descargar el documento
     const buffer = await downloadMediaMessage(msg, 'buffer', {});
@@ -427,16 +430,13 @@ async function handleDocument(msg, from) {
     // 2. Guardar archivo temporalmente
     const tmpDir = './tmp';
     if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir);
-    const tmpPath = path.join(tmpDir, fileName);
+    tmpPath = path.join(tmpDir, fileName);
     fs.writeFileSync(tmpPath, buffer);
 
     // 3. Analizar con Gemini
     const analysis = await analyzePDFWithGemini(tmpPath);
 
-    // 4. Limpiar PDF temporal
-    try { fs.unlinkSync(tmpPath); } catch (e) { }
-
-    // 5. Guardar análisis y cambiar estado
+    // 4. Guardar análisis y cambiar estado
     setUserDocAnalysis(from, analysis);
     setUserState(from, STATE_DOCUMENT);
 
@@ -452,7 +452,15 @@ async function handleDocument(msg, from) {
 
   } catch (error) {
     console.error('❌ Error procesando documento:', error);
+    // ⚠️ FIX: Asegurar que el estado no quede bloqueado en STATE_DOCUMENT si hubo error
+    setUserState(from, STATE_NORMAL);
+    setUserDocAnalysis(from, null);
     await sendReply(from, '❌ No pude analizar el documento. Verifica que sea un PDF válido e intenta de nuevo.', msg);
+  } finally {
+    // ⚠️ FIX: Limpiar el tmp SIEMPRE, haya error o no (previene memory leaks en Render)
+    if (tmpPath) {
+      try { fs.unlinkSync(tmpPath); } catch (e) { /* ignore */ }
+    }
   }
 }
 
@@ -529,8 +537,10 @@ async function handleText(text, from, msg, isAudio = false) {
         try {
           await sendReply(from, '⏳ *Generando tu PowerPoint profesional...* Dame un momento.', msg);
           const { filePath, fileName } = await generatePPT(analysis);
+          // ⚠️ FIX: Leer el archivo como Buffer para enviarlo en Render (no hay URL pública local)
+          const fileBuffer = fs.readFileSync(filePath);
           await sock.sendMessage(from, {
-            document: { url: filePath },
+            document: fileBuffer,
             mimetype: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
             fileName: fileName
           }, { quoted: msg });
@@ -547,8 +557,10 @@ async function handleText(text, from, msg, isAudio = false) {
         try {
           await sendReply(from, '⏳ *Generando tu Informe PDF profesional...* Dame un momento.', msg);
           const { filePath, fileName } = await generatePDFReport(analysis);
+          // ⚠️ FIX: Leer el archivo como Buffer para enviarlo en Render
+          const fileBuffer = fs.readFileSync(filePath);
           await sock.sendMessage(from, {
-            document: { url: filePath },
+            document: fileBuffer,
             mimetype: 'application/pdf',
             fileName: fileName
           }, { quoted: msg });
