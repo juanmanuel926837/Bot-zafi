@@ -303,7 +303,13 @@ async function handleAudio(msg, from) {
 
   } catch (error) {
     console.error('❌ Error procesando audio:', error);
-    await sendReply(from, '❌ Error procesando tu audio. Intenta de nuevo.', msg);
+    let errorMsg = '❌ Ocurrió un error leyendo tu audio. Intenta de nuevo.';
+    if (error.response?.status === 401 || error.message.includes('401')) {
+      errorMsg = '❌ *Error Interno (API):* Llave de transcripción inválida o expirada.';
+    } else if (error.response?.status === 429 || error.message.includes('429')) {
+      errorMsg = '❌ *Error de Cuota:* Has alcanzado el límite gratuito de transcripción de audios.';
+    }
+    await sendReply(from, errorMsg, msg);
   } finally {
     // FIX: Limpiar tmp SIEMPRE, incluso si Whisper falla
     if (tmpPath) { try { fs.unlinkSync(tmpPath); } catch (e) { /* ignore */ } }
@@ -727,7 +733,15 @@ Si te piden hacer algo que no puedes (ej. "elimina mis citas"), diles amablement
 
   } catch (error) {
     console.error('❌ Error procesando texto:', error);
-    await sendReply(from, '❌ Error. Intenta de nuevo.', msg);
+    let errorMsg = '❌ Hubo un error procesando tu solicitud. Intenta de nuevo.';
+    if (error.response?.status === 401 || error.message.includes('401')) {
+      errorMsg = '❌ *Error Interno (API):* Llave de Inteligencia Artificial (Groq/Gemini) inválida en el servidor.';
+    } else if (error.response?.status === 429 || error.message.includes('429')) {
+      errorMsg = '❌ *Filtro anti-spam:* Has excedido el límite de consultas gratuitas de Inteligencia Artificial por hoy.';
+    } else if (error.message.includes('invalid_grant')) {
+      errorMsg = '❌ *Error de Credenciales (Google):* El inicio de sesión de My Google Calendar caducó. Necesitas vincularlo de nuevo (comando *!token*).';
+    }
+    await sendReply(from, errorMsg, msg);
   }
 }
 
