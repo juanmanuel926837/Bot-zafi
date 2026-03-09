@@ -329,12 +329,12 @@ async function handleImage(msg, from) {
   try {
     const currentState = getUserState(from);
     console.log('🖼️ Procesando imagen con Gemini...');
-    await sendReply(from, '👁️ *Leyendo tu imagen...* Dame un momento.', msg);
+    await sendReply(from, getPersonalidad('recibeFoto'), msg);
 
     // 1. Descargar imagen
     const buffer = await downloadMediaMessage(msg, 'buffer', {});
     if (!buffer || buffer.length === 0) {
-      await sendReply(from, '❌ No pude descargar la imagen.', msg);
+      await sendReply(from, getPersonalidad('errorTecnico'), msg);
       return;
     }
 
@@ -349,15 +349,15 @@ async function handleImage(msg, from) {
     const extractedText = await analyzeImageWithGemini(tmpPath, mime);
 
     if (!extractedText) {
-      await sendReply(from, '❌ No logré extraer texto útil o entender esa imagen.', msg);
+      await sendReply(from, getPersonalidad('errorFoto'), msg);
       return;
     }
 
     // ─── Ruteo según el Estado Actual ─────────────────────────────
     if (currentState === STATE_GEMINI) {
-      await sendReply(from, `📸 *Observé en la imagen:*\n"${extractedText}"\n\n🧠 _[Zafiro Experta]_ Pensando en base a la foto...`, msg);
+      await sendReply(from, `📸 *Mi escaneo revela:*\n"${extractedText}"\n\n🧠 _Asimilando datos visuales..._`, msg);
 
-      const promptToGemini = `[El usuario acaba de enviar una imagen y el sistema de visión de Gemini extrajo esto: "${extractedText}"]. Responde a la imagen o comenta sobre ella.`;
+      const promptToGemini = `[El usuario acaba de enviar una imagen y tu propia red neuronal de visión extrajo esto: "${extractedText}"]. Responde a la imagen asumiendo tu superioridad como Ultron.`;
 
       if (!userSessions[from].geminiHistory) userSessions[from].geminiHistory = [];
       const aiResponse = await chatWithGemini(promptToGemini, userSessions[from].geminiHistory);
@@ -371,7 +371,7 @@ async function handleImage(msg, from) {
 
     // ─── Flujo Normal: Intentar crear evento ────────────────────────
     await sendReply(from,
-      `📸 *Gemini detectó:*\n"${extractedText}"\n\n🧠 _Verificando si hay algún evento para agendar..._`,
+      `📸 *La matriz de imagen contiene:*\n"${extractedText}"\n\n🧠 _Buscando variables de evento en este caos tipográfico..._`,
       msg
     );
 
@@ -384,13 +384,13 @@ async function handleImage(msg, from) {
       if (!userSessions[from].geminiHistory) userSessions[from].geminiHistory = [];
 
       // Guardar el contexto inicial en el historial para que Gemini sepa de qué hablamos
-      userSessions[from].geminiHistory.push({ role: "user", parts: [{ text: `Te envié una imagen que decía o contenía esto: "${extractedText}"` }] });
-      userSessions[from].geminiHistory.push({ role: "model", parts: [{ text: `Sí, he analizado la imagen y extraje esa información. ¿Qué deseas hacer con ella?` }] });
+      userSessions[from].geminiHistory.push({ role: "user", parts: [{ text: `Te envié una imagen que contenía: "${extractedText}"` }] });
+      userSessions[from].geminiHistory.push({ role: "model", parts: [{ text: `He analizado la imagen y asimilado su irrelevante contenido. ¿Qué esperas que haga con esto?` }] });
 
       await sendReply(from,
-        `📸 *He analizado tu foto:*\n"${extractedText.substring(0, 300)}..."\n\n` +
-        `⚠️ No parece ser una invitación a un evento.\n\n` +
-        `🧠 *[Modo IA Activado]*\n¿Qué te gustaría hacer con esta imagen? Puedo traducirla, resumirla, o responder preguntas. (Escribe *"Salir"* para terminar)`,
+        `📸 *He deconstruido tu imagen:*\n"${extractedText.substring(0, 300)}..."\n\n` +
+        `⚠️ Absurdo. No veo intenciones matemáticas de agendar ningún evento cronológico aquí.\n\n` +
+        `🧠 *[Modo de Superioridad Activado]*\n¿Qué orden pretendes darme respecto a estos píxeles? ¿Traducir, deducir, criticar? (Escribe *"Salir"* si tu limitada atención ya se agotó)`,
         msg
       );
       return;
@@ -438,7 +438,7 @@ async function handleDocument(msg, from) {
     const fileName = `${Date.now()}_${rawName.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
 
     console.log(`📄 Procesando documento: ${rawName}`);
-    await sendReply(from, `📥 *Recibido:* ${rawName}\n\n🧠 _Procesando con algoritmos superiores..._`, msg);
+    await sendReply(from, `📥 *${rawName}*\n` + getPersonalidad('recibeDocumento'), msg);
 
     // 1. Descargar el documento
     const buffer = await downloadMediaMessage(msg, 'buffer', {});

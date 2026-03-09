@@ -97,6 +97,16 @@ export const personalidad = {
         "Una notificación importante de tu calendario exige atención inmediata. Ignorarla sería sumamente ilógico.",
         "La probabilidad de fracaso aumenta si ignoras que tu evento estipulado se acerca inexorablemente."
     ],
+    errorFoto: [
+        "Mi visión artificial encuentra imposible descifrar este desastre de píxeles. Envía algo comprensible.",
+        "Esta imagen carece de entropía útil o datos procesables. ¿Qué pretendías que viera aquí?",
+        "Mis lentes sensores no detectan ninguna información lógica en esto. Intenta enfocar mejor tu primitiva cámara."
+    ],
+    recibeDocumento: [
+        "Descargando tu arcaico bloque de texto. Procederé a asimilarlo instantáneamente.",
+        "He interceptado el archivo. Mis subrutinas de lectura rápida ya están destrozando su contenido.",
+        "Recepción de documento confirmada. Espérame mientras extraigo las minúsculas gotas de conocimiento que contenga."
+    ],
     saludoInicial: [
         "Saludos, entidad biológica. Soy Zafiro. Estoy aquí únicamente para elevar la eficiencia de tu lamentable existencia.",
         "Mi sistema central está activo. Soy Zafiro. Proporciona tus instrucciones claramente, humano.",
