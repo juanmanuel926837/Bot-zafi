@@ -11,7 +11,7 @@ import express from 'express';
 import fs from 'fs';
 import path from 'path';
 import { transcribeAudio, analyzeText, chatWithAI } from './services/groq.js';
-import { createEvent, oauth2Client } from './services/calendar.js';
+import { createEvent, oauth2Client, checkAndNotifyUpcomingEvents } from './services/calendar.js';
 import { analyzeImageWithGemini, chatWithGemini, analyzePDFWithGemini } from './services/gemini.js';
 import { generatePPT, generatePDFReport } from './services/docgen.js';
 import cron from 'node-cron';
@@ -875,4 +875,34 @@ app.listen(PORT, async () => {
   });
 
   console.log('📡 Radar IA configurado: envía noticias a las 7am, 1pm, 7pm y 1am (hora Lima)');
+
+  // ═════════════════════════════════════════════════════
+  // ║            CRON: RECORDATORIOS CALENDAR             ║
+  // ═════════════════════════════════════════════════════
+  // Ejecutar cada 15 minutos para buscar eventos próximos
+  cron.schedule('*/15 * * * *', async () => {
+    try {
+      if (sock) {
+        const eventsToNotify = await checkAndNotifyUpcomingEvents();
+        if (eventsToNotify && eventsToNotify.length > 0) {
+          for (const event of eventsToNotify) {
+            const startDate = new Date(event.start.dateTime || event.start.date);
+            const timeStr = startDate.toLocaleTimeString('es-PE', { timeZone: 'America/Lima', hour: '2-digit', minute: '2-digit' });
+
+            const msg = `⏰ *¡RECORDATORIO ZAFIRO!*\n\nTienes un evento próximo:\n📌 *${event.summary}*\n🕒 Hoy a las ${timeStr}`;
+
+            // Avisar a todos los dueños
+            for (const number of ALLOWED_USERS) {
+              const jid = `${number}@s.whatsapp.net`;
+              await sock.sendMessage(jid, { text: msg });
+            }
+          }
+        }
+      }
+    } catch (err) {
+      console.error('❌ [Cron] Error en Recordatorios activos:', err.message);
+    }
+  });
+
+  console.log('⏰ Sistema de Recordatorios Activos iniciado (Revisión cada 15 min)');
 });

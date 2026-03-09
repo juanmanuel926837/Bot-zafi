@@ -1,0 +1,36 @@
+services:
+  - type: web
+    name: zafiro-whatsapp-bot
+    env: docker
+    region: ohio
+    plan: free
+    branch: main
+    # ─── DESCRIPCIÓN DETALLADA DEL BOT ZAFIRO ───
+    # Zafiro V2 es un Asistente Personal 24/7 conectado de forma nativa a WhatsApp mediante
+    # Baileys (WebSockets). Está diseñado como un microservicio "Zero-Cost" aprovechando 
+    # la capa gratuita de múltiples IAs:
+    # 1. Groq Whisper: Transcripción instantánea de notas de voz.
+    # 2. Groq Llama 3.3: Inferencia lógica para extraer fechas y detalles de citas.
+    # 3. Gemini 1.5 Flash: Visión por computadora (lee imágenes) y extracción de información de PDFs.
+    # 4. Google Calendar API: Base de datos subyacente que guarda y sincroniza la agenda.
+    # El sistema incluye "Polling" activo mediante Node-Cron para recordar eventos próximos
+    # y envío automatizado de resúmenes de Inteligencia Artificial (Radar IA) cada 6 horas.
+    # ────────────────────────────────────────────
+    healthCheckPath: /
+    envVars:
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_REFRESH_TOKEN
+        sync: false
+      - key: GOOGLE_CALENDAR_ID
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GEMINI_API_KEYS
+        sync: false
+      - key: WHATSAPP_SESSION
+        sync: false
+      - key: RENDER_URL
+        sync: false
