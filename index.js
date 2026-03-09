@@ -401,6 +401,7 @@ async function handleAudio(msg, from) {
 // ═══════════════════════════════════════════════════════════════════════════
 async function handleImage(msg, from) {
   try {
+    const currentState = getUserState(from);
     console.log('🖼️ Procesando imagen con Gemini...');
     await sendReply(from, '👁️ *Leyendo tu imagen...* Dame un momento.', msg);
 
@@ -425,10 +426,27 @@ async function handleImage(msg, from) {
     try { fs.unlinkSync(tmpPath); } catch (e) { }
 
     if (!extractedText) {
-      await sendReply(from, '❌ No logré extraer texto útil de esa imagen.', msg);
+      await sendReply(from, '❌ No logré extraer texto útil o entender esa imagen.', msg);
       return;
     }
 
+    // ─── Ruteo según el Estado Actual ─────────────────────────────
+    if (currentState === STATE_GEMINI) {
+      await sendReply(from, `📸 *Observé en la imagen:*\n"${extractedText}"\n\n🧠 _[Zafiro Experta]_ Pensando en base a la foto...`, msg);
+
+      const promptToGemini = `[El usuario acaba de enviar una imagen y el sistema de visión de Gemini extrajo esto: "${extractedText}"]. Responde a la imagen o comenta sobre ella.`;
+
+      if (!userSessions[from].geminiHistory) userSessions[from].geminiHistory = [];
+      const aiResponse = await chatWithGemini(promptToGemini, userSessions[from].geminiHistory);
+
+      userSessions[from].geminiHistory.push({ role: "user", parts: [{ text: `Envié esta imagen. Tu visión dijo: ${extractedText}` }] });
+      userSessions[from].geminiHistory.push({ role: "model", parts: [{ text: aiResponse }] });
+
+      await sendReply(from, aiResponse, msg);
+      return;
+    }
+
+    // ─── Flujo Normal: Intentar crear evento ────────────────────────
     await sendReply(from,
       `📸 *Gemini detectó:*\n"${extractedText}"\n\n🧠 _Verificando si hay algún evento para agendar..._`,
       msg
