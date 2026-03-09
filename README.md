@@ -1,0 +1,91 @@
+# 💎 Zafiro AI - Asistente Personal por WhatsApp
+
+Zafiro es un asistente virtual avanzado construido para WhatsApp, operando 24/7 sin depender de la API oficial (gracias a Baileys). Integra múltiples inteligencias artificiales (Gemini 2.5, Llama 3.3, Groq Whisper) para agendar citas, leer imágenes, analizar y crear documentos, y enviar boletines de noticias de forma totalmente automatizada. 
+
+Este proyecto está diseñado para funcionar en la capa gratuita (Free Tier) de servicios Cloud como Render, Groq y Google AI Studio.
+
+---
+
+## 🎯 Capacidades Principales (Features)
+
+1. **Agendador de Google Calendar por Voz y Texto**
+   * Transcribe mensajes de audio al instante usando **Groq Whisper**.
+   * Analiza la intención del usuario usando **Llama 3.3 70B** para extraer Título, Fecha y Hora.
+   * Crea automáticamente el evento en Google Calendar y devuelve el enlace de confirmación.
+
+2. **Visión IA (Gemini Vision)**
+   * Lee cualquier imagen enviada (afiches, invitaciones, fotos).
+   * Si la imagen contiene un evento, propone agendarlo.
+   * Si no es un evento, entra en modo conversacional recordando la imagen para que puedas pedirle traducciones o resúmenes ("Modo IA").
+
+3. **Análisis de PDFs y Generación de Documentos**
+   * Al recibir un PDF, extrae el texto localmente (usando `pdf2json`).
+   * Llama a Gemini para encontrar los puntos clave y conclusiones del documento.
+   * Te permite elegir entre generar un **PowerPoint (.pptx)** o un **Informe Ejecutivo (.pdf)**.
+   * Te envía el nuevo archivo directamente por WhatsApp, listo para descargar.
+
+4. **Radar de Inteligencia Artificial (News Digest)**
+   * Escanea feeds RSS de Google News (Inglés y Español) sobre herramientas de inteligencia artificial.
+   * Filtra las noticias repetidas y genera un boletín resumen usando Gemini.
+   * **Automático:** Se envía a los dueños autorizados a las 10:00 AM, 12:00 PM, 4:00 PM y 6:00 PM (hora de Perú).
+   * **Manual:** Se puede solicitar en cualquier momento con el comando `"noticias ia"`.
+
+5. **Modo Experto (ChatBot con Memoria)**
+   * Se activa escribiendo `"modo experto"`.
+   * Permite conversar con Gemini 2.5 Flash de forma prolongada manteniendo el contexto de toda la charla. 
+   * Útil para redactar correos, planear estrategias o consultas complejas.
+
+---
+
+## 🛠️ Arquitectura y Tecnologías
+
+El bot está estructurado en módulos bajo la carpeta `/services` para separar las lógicas de IA y generación de documentos del archivo principal (`index.js`).
+
+### Stack Tecnológico
+* **Backend:** Node.js, Express (para mantener el bot vivo con Healthchecks).
+* **WhatsApp:** `@whiskeysockets/baileys` (comunicación directa a través de WebSockets).
+* **IA Cognitiva & Texto:** `@google/generative-ai` (Gemini 2.5 Flash, Gemini 2.0 Flash) para análisis profundo y generación de noticias.
+* **IA Rápida (NLP):** Groq API (`llama-3.3-70b-versatile`) para clasificar eventos y chatear por defecto.
+* **IA Audio:** Groq API (`whisper-large-v3`) para transcribir audios .ogg de WhatsApp.
+* **Calendario:** `googleapis` (OAuth2).
+* **Documentos:** `pptxgenjs` (PowerPoint), `pdfkit` (PDF), `pdf2json` (lectura local).
+* **Automatización:** `node-cron` (Jobs programados), `xml2js` (parseo de RSS).
+
+### Sistemas de Robustez Incorporados
+* **Gemini Fallback Wrapper:** Si una API Key de Google excede su límite gratuito (Error 429), el bot rota automáticamente a otra llave dentro del archivo `.env` o busca un modelo con menos carga, garantizando siempre una respuesta.
+* **Cleanup Garante (`finally`):** Todo archivo temporal (.ogg, .jpg, .pdf) generado para ser analizado es borrado de la carpeta `/tmp` infaliblemente con bloques `try...finally`, previniendo fugas de memoria en entornos Cloud como Render.
+
+---
+
+## 📖 Guía de Usuario (Manual de Uso Rápido)
+
+Zafiro está configurado con una lista blanca (`ALLOWED_USERS`). Solo los números de teléfono autorizados en el código pueden darle órdenes, lo que lo hace completamente seguro.
+
+Si envías cualquier mensaje desde tu número, puedes dictar estas órdenes en cualquier momento:
+
+### 1. Gestión de Eventos y Citas
+* **Por Voz (Recomendado):** Envía un audio diciendo *"Zafiro, recuérdame una cita con el dentista el viernes a las 4 de la tarde"*.
+* **Por Texto:** Escribe directamente *"Agenda una reunión para revisar ventas mañana a las 10am"*. (Palabras clave: "agendar", "cita", "reunión", "evento", "recuerda").
+
+### 2. Uso Estratégico de Fotos o Imágenes
+* **Capturas de eventos:** Si te pasan un pantallazo de un Webinar o un Ticket, mándaselo a Zafiro. Él lo leerá y agendará el evento si lo considera necesario.
+* **Consultas sobre imágenes:** Manda una foto en otro idioma o de un documento. Zafiro te dirá *"No parece un evento... ¿Qué quieres hacer?"*. A partir de ahí, responde por audio o texto: *"Tradúcemelo"* o *"Dame un resumen"*.
+
+### 3. Procesar Documentos PDF
+* Envía un archivo `.pdf` en el formato normal de WhatsApp.
+* Zafiro comenzará a analizarlos.
+* Tras analizarlo, Zafiro te dará dos opciones. Responde **"1"** o **"PowerPoint"** para recibir diapositivas automáticas basadas en el texto. Responde **"2"** o **"Informe"** para una versión resumida y formal en PDF. Todo esto es generado y devuelto directamente en el mismo chat.
+
+### 4. Consultar el Radar de Inteligencia Artificial
+* Durante el día, Zafiro te hablará automáticamente en sus horarios programados con el resumen mundial.
+* Si no quieres esperar, envía un texto o audio que diga **"Noticias IA"** o **"Radar IA"**, e inmediatamente ejecutará una nueva búsqueda de las noticias más frescas.
+
+### 5. Chat Avanzado (Comandos Especiales)
+* **`modo experto`** *(o "activa el modo súper inteligente")*: Congela el agendador y te conecta directamente a Gemini 2.5 Flash con memoria. Te sirve como asistente de investigación, redacción, u opiniones de diseño.
+* **`salir del modo`**: Cierra la sesión de Modo Experto y borra la memoria de la conversación para preparar a Zafiro para agendar de nuevo.
+* **`estado`**: El bot te devuelve información vital de cómo está funcionando su servidor (tiempo online, mensajes respondidos, estado de las IAs).
+* **`!token`** *(o "renovar")*: Genera un link para que puedas re-autorizar tu Google Calendar en el caso de que tu sesión haya caducado por motivos de seguridad de Google.
+
+---
+
+*Desarrollado y automatizado para operar 24/7 sin servidor físico.*
