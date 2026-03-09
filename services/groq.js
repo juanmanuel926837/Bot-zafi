@@ -1,35 +1,16 @@
 import axios from 'axios';
 import FormData from 'form-data';
 import fs from 'fs';
-import { exec } from 'child_process';
-import util from 'util';
-
-const execPromise = util.promisify(exec);
 
 // ─── Transcribir audio (acepta ruta de archivo local o URL) ─────────────────
 export async function transcribeAudio(audioSource) {
     try {
         const form = new FormData();
 
-        let processedAudioPath = audioSource;
-
         if (fs.existsSync(audioSource)) {
             // Archivo local OGG (desde Baileys)
             console.log('📥 Audio local:', audioSource);
-
-            // CONVERSIÓN FORZOSA a MP3 para Groq usando FFMPEG
-            console.log('🔄 Convirtiendo audio de PTT Ogg a MP3 limpio...');
-            processedAudioPath = audioSource.replace('.ogg', '.mp3');
-            try {
-                await execPromise(`ffmpeg -y -i "${audioSource}" -acodec libmp3lame -ab 128k "${processedAudioPath}"`);
-                console.log('✅ Audio convertido exitosamente a MP3');
-            } catch (ffmpegErr) {
-                console.error('❌ Error convirtiendo con FFmpeg:', ffmpegErr);
-                // Si ffmpeg falla por alguna razón (ej. local no instalado), enviamos el OGG como respaldo.
-                processedAudioPath = audioSource;
-            }
-
-            form.append('file', fs.createReadStream(processedAudioPath), 'audio.mp3');
+            form.append('file', fs.createReadStream(audioSource), 'audio.ogg');
         } else if (audioSource.startsWith('http')) {
             // URL directa (respaldo)
             console.log('📥 Descargando audio desde:', audioSource);
@@ -44,18 +25,7 @@ export async function transcribeAudio(audioSource) {
             if (!fs.existsSync('./tmp')) fs.mkdirSync('./tmp');
             fs.writeFileSync(tmpPath, buffer);
 
-            // CONVERSIÓN FORZOSA a MP3
-            console.log('🔄 Convirtiendo audio http de PTT Ogg a MP3 limpio...');
-            processedAudioPath = tmpPath.replace('.ogg', '.mp3');
-            try {
-                await execPromise(`ffmpeg -y -i "${tmpPath}" -acodec libmp3lame -ab 128k "${processedAudioPath}"`);
-                console.log('✅ Audio convertido exitosamente a MP3');
-            } catch (ffmpegErr) {
-                console.error('❌ Error convirtiendo http webm/ogg con FFmpeg:', ffmpegErr);
-                processedAudioPath = tmpPath;
-            }
-
-            form.append('file', fs.createReadStream(processedAudioPath), 'audio.mp3');
+            form.append('file', fs.createReadStream(tmpPath), 'audio.ogg');
         } else {
             throw new Error('Formato de audio no soportado');
         }
@@ -81,15 +51,12 @@ export async function transcribeAudio(audioSource) {
 
         console.log('✅ Transcripción:', groqResponse.data.text);
 
-        // 🧹 Limpiamos ABSOLUTAMENTE TODO el rastro local o temporal que dejamos en disco
-        if (processedAudioPath !== audioSource) {
-            try { fs.unlinkSync(processedAudioPath); } catch (e) { }
-        }
-
-        // Destruir el `.ogg` web si fue creado por el Flow HTTP
+        // Destruir el `.ogg` web si fue creado por el Flow HTTP como respaldo (Garbage Collection)
         if (audioSource.startsWith('http')) {
-            const originalTmp = processedAudioPath.replace('.mp3', '.ogg');
-            try { fs.unlinkSync(originalTmp); } catch (e) { }
+            const tmpCleanupPath = form._streams.find(s => typeof s.path === 'string')?.path;
+            if (tmpCleanupPath) {
+                try { fs.unlinkSync(tmpCleanupPath); } catch (e) { }
+            }
         }
 
         return groqResponse.data.text;
