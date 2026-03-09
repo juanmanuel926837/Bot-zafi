@@ -12,7 +12,7 @@ import fs from 'fs';
 import path from 'path';
 import { transcribeAudio, analyzeText, chatWithAI } from './services/groq.js';
 import { createEvent, oauth2Client } from './services/calendar.js';
-import { analyzeImageWithGemini } from './services/gemini.js';
+import { analyzeImageWithGemini, chatWithGemini } from './services/gemini.js';
 import { createNotebook, addSourceFile, generateStudioArtifact, downloadArtifact } from './services/notebooklm.js';
 
 dotenv.config();
@@ -307,12 +307,14 @@ async function handleAudio(msg, from) {
     // ─── Orquestador: Interceptor de Comandos por Voz ─────────────
     if (lowerTrans.includes('activa el modo súper') || lowerTrans.includes('modo súper inteligente')) {
       setUserState(from, STATE_GEMINI);
+      userSessions[from].geminiHistory = [];
       await sendReply(from, `📝 *Escuché:* "${transcription}"\n\n🧠 *Modo Súper Inteligente ACTIVADO (por voz)*\nGemini te asiste desde ahora sin tocar el Calendario.\nDi o escribe "Salir de este modo" para regresar.`, msg);
       return;
     }
 
     if (lowerTrans.includes('salir del modo') || lowerTrans.includes('salir de este modo') || lowerTrans.includes('volver al modo normal')) {
       setUserState(from, STATE_NORMAL);
+      userSessions[from].geminiHistory = [];
       await sendReply(from, `📝 *Escuché:* "${transcription}"\n\n✅ *Modo Súper Inteligente DESACTIVADO*\nDe vuelta al Agendador de Google Calendar.`, msg);
       return;
     }
@@ -320,7 +322,10 @@ async function handleAudio(msg, from) {
     // ─── Ruteo según el Estado Actual ─────────────────────────────
     if (currentState === STATE_GEMINI) {
       await sendReply(from, `📝 *Escuché:* "${transcription}"\n\n🧠 _[Zafiro Experta]_ Pensando...`, msg);
-      const aiResponse = await chatWithAI(transcription, "MODO EXPERTO: Eres Zafiro, un asistente súper inteligente y experto. Responde conversacionalmente y ayuda con la tarea de forma brillante.");
+      if (!userSessions[from].geminiHistory) userSessions[from].geminiHistory = [];
+      const aiResponse = await chatWithGemini(transcription, userSessions[from].geminiHistory);
+      userSessions[from].geminiHistory.push({ role: "user", parts: [{ text: transcription }] });
+      userSessions[from].geminiHistory.push({ role: "model", parts: [{ text: aiResponse }] });
       await sendReply(from, aiResponse, msg);
       return;
     }
@@ -548,6 +553,7 @@ async function handleText(text, from, msg) {
       lower.includes('modo experto') ||
       lower.includes('modo súper')) {
       setUserState(from, STATE_GEMINI);
+      userSessions[from].geminiHistory = [];
       await sendReply(from, '🧠 *Modo Súper Inteligente ACTIVADO*\n\nGemini procesará todas tus peticiones a partir de ahora, sin interactuar con tu Calendario.\nPara volver, escribe: *"Salir de este modo"* o *"Volver al modo normal"*.', msg);
       return;
     }
@@ -558,6 +564,7 @@ async function handleText(text, from, msg) {
       lower.includes('terminar modo')) {
       if (currentState !== STATE_NORMAL) {
         setUserState(from, STATE_NORMAL);
+        userSessions[from].geminiHistory = [];
         await sendReply(from, '✅ *Modo Súper Inteligente DESACTIVADO*\n\nDe vuelta al modo normal del Agendador de Google Calendar.', msg);
       } else {
         await sendReply(from, 'Ya te encuentras en el modo normal.', msg);
@@ -568,8 +575,10 @@ async function handleText(text, from, msg) {
     // ─── Ruteo según el Estado Actual ─────────────────────────────
     if (currentState === STATE_GEMINI) {
       await sendReply(from, '🧠 _[Zafiro Experta]_ Procesando...', msg);
-      // Actualmente usa Groq Llama 3 hasta montar Gemini puro, pero funciona igual para el usuario
-      const aiResponse = await chatWithAI(text, "MODO EXPERTO: Eres Zafiro, un asistente altamente avanzado. Responde con sumo detalle y precisión.");
+      if (!userSessions[from].geminiHistory) userSessions[from].geminiHistory = [];
+      const aiResponse = await chatWithGemini(text, userSessions[from].geminiHistory);
+      userSessions[from].geminiHistory.push({ role: "user", parts: [{ text: text }] });
+      userSessions[from].geminiHistory.push({ role: "model", parts: [{ text: aiResponse }] });
       await sendReply(from, aiResponse + '\n\n_(Recuerda decir "Salir del modo" cuando termines)_', msg);
       return;
     }

@@ -48,3 +48,30 @@ export async function analyzeImageWithGemini(imagePath, mimeType = "image/jpeg")
         return null;
     }
 }
+
+/**
+ * Chat conversacional con Gemini manteniendo contexto (Modo Súper Inteligente)
+ */
+export async function chatWithGemini(prompt, history = []) {
+    try {
+        if (!process.env.GEMINI_API_KEY) {
+            return "GEMINI_API_KEY no configurada. Añádela en tu archivo .env";
+        }
+
+        const model = genAI.getGenerativeModel({
+            model: "gemini-1.5-pro",
+            systemInstruction: "MODO EXPERTO: Eres Zafiro, un asistente de IA altamente avanzado y experto. Responde conversacionalmente, con precisión y de forma brillante. Usa emojis esporádicamente para dar vida a la charla."
+        });
+
+        const chat = model.startChat({
+            history: history,
+        });
+
+        const result = await chat.sendMessage(prompt);
+        const response = await result.response;
+        return response.text().trim();
+    } catch (error) {
+        console.error("❌ Error en chatWithGemini:", error.message);
+        return "Hubo un error al comunicar con Gemini. Intenta de nuevo más tarde.";
+    }
+}
