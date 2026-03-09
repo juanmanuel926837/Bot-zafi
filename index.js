@@ -14,6 +14,8 @@ import { transcribeAudio, analyzeText, chatWithAI } from './services/groq.js';
 import { createEvent, oauth2Client } from './services/calendar.js';
 import { analyzeImageWithGemini, chatWithGemini, analyzePDFWithGemini } from './services/gemini.js';
 import { generatePPT, generatePDFReport } from './services/docgen.js';
+import cron from 'node-cron';
+import { getAINewsDigest } from './services/newsRadar.js';
 
 dotenv.config();
 
@@ -612,6 +614,19 @@ async function handleText(text, from, msg, isAudio = false) {
       return;
     }
 
+    // ─── Radar de Noticias IA (Comando Manual) ────────────────────────
+    if (lower.includes('noticias ia') || lower.includes('noticias de ia') || lower.includes('radar ia') || lower.includes('herramientas ia')) {
+      await sendReply(from, '📡 *Radar IA activado...* Buscando últimas noticias de Inteligencia Artificial. Dame un momento 🔎', msg);
+      try {
+        const digest = await getAINewsDigest();
+        await sendReply(from, digest, msg);
+      } catch (err) {
+        console.error('❌ Error Radar IA manual:', err.message);
+        await sendReply(from, '❌ No pude obtener noticias en este momento. Intenta de nuevo.', msg);
+      }
+      return;
+    }
+
     // ─── Token Manual de Google ─────────────────────────────────────
     if (['!token', 'renovar', 'token'].includes(lower)) {
       const SCOPES = ['https://www.googleapis.com/auth/calendar.events'];
@@ -799,4 +814,29 @@ app.listen(PORT, async () => {
 
   // Conectar a WhatsApp
   await connectToWhatsApp();
+
+  // ═════════════════════════════════════════════════════
+  // ║            CRON: RADAR IA CADA 6 HORAS                        ║
+  // ═════════════════════════════════════════════════════
+  // Ejecutar a las 7am, 1pm, 7pm y 1am (hora Lima)
+  cron.schedule('0 7,13,19,1 * * *', async () => {
+    try {
+      console.log('📡 [Cron] Iniciando Radar IA automático...');
+      // Enviar a todos los dueños autorizados
+      for (const number of ALLOWED_USERS) {
+        const jid = `${number}@s.whatsapp.net`;
+        if (sock) {
+          const digest = await getAINewsDigest();
+          await sock.sendMessage(jid, { text: digest });
+          console.log(`✅ [Cron] Radar IA enviado a ${number}`);
+        }
+      }
+    } catch (err) {
+      console.error('❌ [Cron] Error en Radar IA:', err.message);
+    }
+  }, {
+    timezone: 'America/Lima'
+  });
+
+  console.log('📡 Radar IA configurado: envía noticias a las 7am, 1pm, 7pm y 1am (hora Lima)');
 });
