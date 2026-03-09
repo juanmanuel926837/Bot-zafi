@@ -1,4 +1,4 @@
-import makeWASocket, { useMultiFileAuthState, DisconnectReason } from '@whiskeysockets/baileys';
+import makeWASocket, { useMultiFileAuthState, DisconnectReason, fetchLatestWaWebVersion } from '@whiskeysockets/baileys';
 import pino from 'pino';
 import qrcode from 'qrcode-terminal';
 import fs from 'fs';
@@ -35,8 +35,20 @@ async function startLogin() {
 
     const { state, saveCreds } = await useMultiFileAuthState(sessionPath);
 
+    console.log('🔄 Extrayendo última versión de WhatsApp Web...');
+    let version;
+    try {
+        const versionInfo = await fetchLatestWaWebVersion({});
+        version = versionInfo.version;
+        console.log(`📱 WhatsApp Web versión: ${version}`);
+    } catch (e) {
+        version = [2, 3000, 1015901307];
+        console.log('⚠️ Usando versión por defecto:', version);
+    }
+
     const sock = makeWASocket({
         auth: state,
+        version,
         printQRInTerminal: false,
         logger: pino({ level: 'silent' }),
         browser: ['Zafiro Login Facil', 'Chrome', '1.0.0'],
