@@ -12,6 +12,7 @@ Este proyecto está diseñado para funcionar en la capa gratuita (Free Tier) de 
    * Transcribe mensajes de audio al instante usando **Groq Whisper**.
    * Analiza la intención del usuario usando **Llama 3.3 70B** para extraer Título, Fecha y Hora.
    * Crea automáticamente el evento en Google Calendar y devuelve el enlace de confirmación.
+   * **[NUEVO] Alertas Activas:** Un *CronJob* escanea tu agenda en silencio cada 15 minutos; si tienes una cita próxima, te alertará automáticamente enviándote un WhatsApp al celular.
 
 2. **Visión IA (Gemini Vision)**
    * Lee cualquier imagen enviada (afiches, invitaciones, fotos).
@@ -80,7 +81,8 @@ Si envías cualquier mensaje desde tu número, puedes dictar estas órdenes en c
 * Durante el día, Zafiro te hablará automáticamente en sus horarios programados con el resumen mundial.
 * Si no quieres esperar, envía un texto o audio que diga **"Noticias IA"** o **"Radar IA"**, e inmediatamente ejecutará una nueva búsqueda de las noticias más frescas.
 
-### 5. Chat Avanzado (Comandos Especiales)
+### 5. Chat Avanzado y Comandos Especiales
+* **Menú Principal Inteligente:** Zafiro entiende lenguaje natural para la autoayuda. Mándale un texto o audio que diga `"ayuda"`, `"comandos"`, `"menú"` o `"qué puedes hacer"` y desplegará un panel interactivo con todas sus funciones vitales.
 * **`modo experto`** *(o "activa el modo súper inteligente")*: Congela el agendador y te conecta directamente a Gemini 2.5 Flash con memoria. Te sirve como asistente de investigación, redacción, u opiniones de diseño.
 * **`salir del modo`**: Cierra la sesión de Modo Experto y borra la memoria de la conversación para preparar a Zafiro para agendar de nuevo.
 * **`estado`**: El bot te devuelve información vital de cómo está funcionando su servidor (tiempo online, mensajes respondidos, estado de las IAs).

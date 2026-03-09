@@ -18,6 +18,7 @@ y generar infografías/reportes desde documentos PDF.
 ✅ [MÓDULO DE AGENDA - GOOGLE CALENDAR]
 - Escucha notas de voz y extrae intenciones.
 - Si detecta un evento (Ej: "Tengo reunión mañana a las 5pm en Starbucks"), Zafiro lo agenda automáticamente en tu Google Calendar y te responde con el enlace al evento.
+- [NUEVO] Recordatorios Activos: El servidor hace Polling cada 15 minutos. Si descubre un evento próximo, envía una alerta (Notificación Push) directo al chat de WhatsApp y marca el evento como notificado en su RAM.
 
 ✅ [MÓDULO SÚPER INTELIGENTE - GEMINI 1.5 PRO]
 - Activación: Escribe o manda audio diciendo "Activa el modo súper inteligente".
