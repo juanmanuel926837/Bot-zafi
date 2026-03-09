@@ -100,3 +100,60 @@ export async function chatWithGemini(prompt, history = []) {
         return "Hubo un error al comunicar con Gemini. Intenta de nuevo más tarde.";
     }
 }
+
+/**
+ * Analiza un documento PDF con Gemini y devuelve un análisis estructurado en JSON
+ */
+export async function analyzePDFWithGemini(pdfPath) {
+    try {
+        const client = getGenAI();
+        const model = client.getGenerativeModel({ model: "gemini-1.5-flash" });
+
+        const pdfData = fs.readFileSync(pdfPath);
+        const pdfBase64 = pdfData.toString("base64");
+
+        const prompt = `Eres un analista profesional. Analiza este documento PDF a profundidad y devuelve tu análisis en formato JSON ESTRICTO con esta estructura exacta:
+
+{
+  "title": "Título descriptivo del documento",
+  "sections": [
+    {
+      "title": "Nombre de la sección o tema",
+      "points": ["Punto clave 1", "Punto clave 2", "Punto clave 3"]
+    }
+  ],
+  "conclusions": ["Conclusión 1", "Conclusión 2", "Conclusión 3"]
+}
+
+REGLAS:
+- Genera entre 3 y 8 secciones según la complejidad del documento.
+- Cada sección debe tener entre 2 y 5 puntos clave.
+- Los puntos deben ser oraciones completas y claras, NO copiar textualmente.
+- Genera entre 2 y 4 conclusiones accionables.
+- Responde SOLO con el JSON, sin texto adicional, sin markdown, sin backticks.`;
+
+        const result = await model.generateContent([
+            prompt,
+            {
+                inlineData: {
+                    data: pdfBase64,
+                    mimeType: "application/pdf"
+                }
+            }
+        ]);
+
+        const response = await result.response;
+        let text = response.text().trim();
+
+        // Limpiar posibles backticks de markdown
+        text = text.replace(/```json/g, '').replace(/```/g, '').trim();
+
+        const analysis = JSON.parse(text);
+        console.log('✅ Análisis PDF completado:', analysis.title);
+        return analysis;
+
+    } catch (error) {
+        console.error("❌ Error analizando PDF con Gemini:", error.message);
+        throw error;
+    }
+}

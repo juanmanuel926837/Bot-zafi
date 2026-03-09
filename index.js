@@ -12,7 +12,8 @@ import fs from 'fs';
 import path from 'path';
 import { transcribeAudio, analyzeText, chatWithAI } from './services/groq.js';
 import { createEvent, oauth2Client } from './services/calendar.js';
-import { analyzeImageWithGemini, chatWithGemini } from './services/gemini.js';
+import { analyzeImageWithGemini, chatWithGemini, analyzePDFWithGemini } from './services/gemini.js';
+import { generatePPT, generatePDFReport } from './services/docgen.js';
 
 dotenv.config();
 
@@ -27,6 +28,7 @@ const ALLOWED_USERS = ['51901655069', '267567956517117'];
 const userSessions = {};
 const STATE_NORMAL = 'NORMAL';
 const STATE_GEMINI = 'GEMINI';
+const STATE_DOCUMENT = 'DOCUMENT';
 
 function getUserState(from) {
   if (!userSessions[from]) {
@@ -40,6 +42,15 @@ function setUserState(from, state) {
     userSessions[from] = {};
   }
   userSessions[from].state = state;
+}
+
+function setUserDocAnalysis(from, analysis) {
+  if (!userSessions[from]) userSessions[from] = {};
+  userSessions[from].docAnalysis = analysis;
+}
+
+function getUserDocAnalysis(from) {
+  return userSessions[from]?.docAnalysis || null;
 }
 
 let sock = null;
@@ -230,7 +241,11 @@ async function handleMessage(msg) {
     return;
   }
 
-
+  // ─── DOCUMENTOS (Generador PPT/PDF con Gemini) ─────────────────────
+  if (messageContent.documentMessage) {
+    await handleDocument(msg, from);
+    return;
+  }
 
   // ─── TEXTO ──────────────────────────────────────────────────────────
   const text = messageContent.conversation
@@ -389,7 +404,55 @@ async function handleImage(msg, from) {
   }
 }
 
+// ═══════════════════════════════════════════════════════════════════════════
+// ║                       PROCESAR DOCUMENTO (PPT / PDF)                  ║
+// ═══════════════════════════════════════════════════════════════════════════
+async function handleDocument(msg, from) {
+  try {
+    const docMsg = msg.message.documentMessage;
+    const fileName = docMsg.fileName || `documento_${Date.now()}.pdf`;
 
+    console.log(`📄 Procesando documento: ${fileName}`);
+    await sendReply(from, `📥 *Recibido:* ${fileName}\n\n🧠 _Analizando con Gemini..._\nEsto puede tomar un momento.`, msg);
+
+    // 1. Descargar el documento
+    const buffer = await downloadMediaMessage(msg, 'buffer', {});
+    if (!buffer || buffer.length === 0) {
+      await sendReply(from, '❌ No pude descargar el documento. Intenta de nuevo.', msg);
+      return;
+    }
+
+    // 2. Guardar archivo temporalmente
+    const tmpDir = './tmp';
+    if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir);
+    const tmpPath = path.join(tmpDir, fileName);
+    fs.writeFileSync(tmpPath, buffer);
+
+    // 3. Analizar con Gemini
+    const analysis = await analyzePDFWithGemini(tmpPath);
+
+    // 4. Limpiar PDF temporal
+    try { fs.unlinkSync(tmpPath); } catch (e) { }
+
+    // 5. Guardar análisis y cambiar estado
+    setUserDocAnalysis(from, analysis);
+    setUserState(from, STATE_DOCUMENT);
+
+    await sendReply(from,
+      `✅ *"${analysis.title}"*\n\n` +
+      `📊 ${analysis.sections?.length || 0} secciones encontradas\n\n` +
+      `¿Qué quieres que genere?\n\n` +
+      `*1️⃣* 📊 *Presentación PowerPoint*\n` +
+      `*2️⃣* 📄 *Informe PDF*\n\n` +
+      `_(Escribe el número o "Salir" para cancelar)_`,
+      msg
+    );
+
+  } catch (error) {
+    console.error('❌ Error procesando documento:', error);
+    await sendReply(from, '❌ No pude analizar el documento. Verifica que sea un PDF válido e intenta de nuevo.', msg);
+  }
+}
 
 // ═══════════════════════════════════════════════════════════════════════════
 // ║                       PROCESAR TEXTO                                  ║
@@ -440,7 +503,65 @@ async function handleText(text, from, msg, isAudio = false) {
       return;
     }
 
+    // ─── Ruteo: STATE_DOCUMENT (Eligiendo PPT o PDF) ─────────────
+    if (currentState === STATE_DOCUMENT) {
+      if (['salir', 'cancelar', 'volver'].some(cmd => lower.includes(cmd))) {
+        setUserState(from, STATE_NORMAL);
+        setUserDocAnalysis(from, null);
+        await sendReply(from, '✅ Análisis descartado. ¿En qué más te ayudo?', msg);
+        return;
+      }
 
+      const analysis = getUserDocAnalysis(from);
+      if (!analysis) {
+        setUserState(from, STATE_NORMAL);
+        await sendReply(from, '⚠️ No hay análisis activo. Envíame un documento PDF primero.', msg);
+        return;
+      }
+
+      let choice = text.trim();
+      if (lower.includes('power') || lower.includes('ppt') || lower.includes('presentacion') || lower.includes('presentación') || lower.includes('diapositiva')) choice = '1';
+      else if (lower.includes('pdf') || lower.includes('informe') || lower.includes('reporte')) choice = '2';
+
+      if (choice === '1') {
+        try {
+          await sendReply(from, '⏳ *Generando tu PowerPoint profesional...* Dame un momento.', msg);
+          const { filePath, fileName } = await generatePPT(analysis);
+          await sock.sendMessage(from, {
+            document: { url: filePath },
+            mimetype: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+            fileName: fileName
+          }, { quoted: msg });
+          try { fs.unlinkSync(filePath); } catch (e) { }
+          await sendReply(from, '🎉 ¡Tu *PowerPoint* está listo! Descárgalo arriba. \n\n¿Quieres generar algo más?\n*1️⃣* PPT  |  *2️⃣* PDF  |  *"Salir"*', msg);
+        } catch (err) {
+          console.error('❌ Error generando PPT:', err);
+          await sendReply(from, '❌ Error generando el PowerPoint. Intenta de nuevo.', msg);
+        }
+        return;
+      }
+
+      if (choice === '2') {
+        try {
+          await sendReply(from, '⏳ *Generando tu Informe PDF profesional...* Dame un momento.', msg);
+          const { filePath, fileName } = await generatePDFReport(analysis);
+          await sock.sendMessage(from, {
+            document: { url: filePath },
+            mimetype: 'application/pdf',
+            fileName: fileName
+          }, { quoted: msg });
+          try { fs.unlinkSync(filePath); } catch (e) { }
+          await sendReply(from, '🎉 ¡Tu *Informe PDF* está listo! Descárgalo arriba.\n\n¿Quieres generar algo más?\n*1️⃣* PPT  |  *2️⃣* PDF  |  *"Salir"*', msg);
+        } catch (err) {
+          console.error('❌ Error generando PDF:', err);
+          await sendReply(from, '❌ Error generando el Informe PDF. Intenta de nuevo.', msg);
+        }
+        return;
+      }
+
+      await sendReply(from, '❓ Elige *1* (PowerPoint) o *2* (Informe PDF). Escribe *"Salir"* para cancelar.', msg);
+      return;
+    }
 
     // ─── Flujo STATE_NORMAL (Comandos Básicos) ────────────────────
     if (['hola', 'hi', 'hello', 'hey', 'inicio'].includes(lower)) {
