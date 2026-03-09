@@ -270,13 +270,13 @@ async function handleMessage(msg) {
 // ║                       PROCESAR AUDIO                                  ║
 // ═══════════════════════════════════════════════════════════════════════════
 async function handleAudio(msg, from) {
+  let tmpPath = null;
   try {
     console.log('🎤 Procesando audio...');
     await sendReply(from, '🎧 *Procesando tu audio...* Dame un momento.', msg);
 
     // 1. Descargar el audio
     const buffer = await downloadMediaMessage(msg, 'buffer', {});
-
     if (!buffer || buffer.length === 0) {
       await sendReply(from, '❌ No pude descargar el audio. Intenta de nuevo.', msg);
       return;
@@ -287,14 +287,11 @@ async function handleAudio(msg, from) {
     // 2. Guardar temporalmente
     const tmpDir = './tmp';
     if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir);
-    const tmpPath = path.join(tmpDir, `audio_${Date.now()}.ogg`);
+    tmpPath = path.join(tmpDir, `audio_${Date.now()}.ogg`);
     fs.writeFileSync(tmpPath, buffer);
 
     // 3. Transcribir con Whisper
     const transcription = await transcribeAudio(tmpPath);
-
-    // Limpiar temporal
-    try { fs.unlinkSync(tmpPath); } catch (e) { /* ignore */ }
 
     if (!transcription || transcription.trim().length === 0) {
       await sendReply(from, '❌ No entendí el audio. Intenta hablar más claro.', msg);
@@ -305,13 +302,14 @@ async function handleAudio(msg, from) {
     await sendReply(from, `📝 *Escuché:* "${transcription}"\n\n🧠 _Procesando intención..._`, msg);
 
     // ─── DELEGAMOS EL RUTEO Y LA IA AL MANEJADOR CENTRAL DE TEXTO ───
-    // Esto asegura que los audios compartan exactamente las mismas reglas y
-    // capacidades de inteligencia que los textos (Gemini, Calendario y NotebookLM).
     await handleText(transcription, from, msg, true);
 
   } catch (error) {
     console.error('❌ Error procesando audio:', error);
     await sendReply(from, '❌ Error procesando tu audio. Intenta de nuevo.', msg);
+  } finally {
+    // FIX: Limpiar tmp SIEMPRE, incluso si Whisper falla
+    if (tmpPath) { try { fs.unlinkSync(tmpPath); } catch (e) { /* ignore */ } }
   }
 }
 
@@ -319,6 +317,7 @@ async function handleAudio(msg, from) {
 // ║                       PROCESAR IMAGEN (GEMINI)                        ║
 // ═══════════════════════════════════════════════════════════════════════════
 async function handleImage(msg, from) {
+  let tmpPath = null;
   try {
     const currentState = getUserState(from);
     console.log('🖼️ Procesando imagen con Gemini...');
@@ -335,14 +334,11 @@ async function handleImage(msg, from) {
     if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir);
     const mime = msg.message.imageMessage.mimetype || 'image/jpeg';
     const ext = mime.split('/')[1] || 'jpg';
-    const tmpPath = path.join(tmpDir, `img_${Date.now()}.${ext}`);
+    tmpPath = path.join(tmpDir, `img_${Date.now()}.${ext}`);
     fs.writeFileSync(tmpPath, buffer);
 
     // 2. Extraer Texto con Gemini Vision
     const extractedText = await analyzeImageWithGemini(tmpPath, mime);
-
-    // Limpiar tmp
-    try { fs.unlinkSync(tmpPath); } catch (e) { }
 
     if (!extractedText) {
       await sendReply(from, '❌ No logré extraer texto útil o entender esa imagen.', msg);
@@ -403,6 +399,9 @@ async function handleImage(msg, from) {
   } catch (error) {
     console.error('❌ Error procesando imagen:', error);
     await sendReply(from, '❌ Error al procesar tu imagen.', msg);
+  } finally {
+    // FIX: Limpiar tmp SIEMPRE, incluso si Gemini Vision falla
+    if (tmpPath) { try { fs.unlinkSync(tmpPath); } catch (e) { /* ignore */ } }
   }
 }
 
