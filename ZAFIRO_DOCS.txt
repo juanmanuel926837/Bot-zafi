@@ -30,10 +30,9 @@ y generar infografías/reportes desde documentos PDF.
 - Puedes enviarle un documento PDF directamente por WhatsApp.
 - Gemini Flash 1.5 lo analiza en milisegundos.
 - Zafiro te preguntará si quieres extraer de ese análisis una Presentación Powerpoint o un Informe PDF.
-  1. Infografía Visual (PNG)
-  2. Reporte Ejecutivo (PDF/Markdown)
-  3. Podcast/Audio Resumen (MP3)
-- Zafiro te envía el archivo descargado directamente a WhatsApp.
+  1. Presentación (PPTX)
+  2. Reporte Ejecutivo (PDF)
+- Zafiro te envía el archivo generado directamente a WhatsApp.
 
 3. OPTIMIZACIÓN INCORPORADA Y COSTO CERO
 - Rotación de API Keys (Pool de Llaves): Para no agotar la capa gratuita de Gemini, Zafiro usa un sistema "Round Robin". Alterna en orden 7 llaves distintas para cada pregunta que le haces. Así evitas baneos.
