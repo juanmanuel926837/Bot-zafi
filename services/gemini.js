@@ -11,27 +11,44 @@ dotenv.config();
 let currentKeyIndex = 0;
 
 /**
- * Obtiene una instancia de Gemini rotando de forma secuencial entre las llaves provistas
+ * Ejecuta una operación de Gemini intentando con múltiples llaves y modelos.
+ * Evita fallos si una cuenta llega al límite (429 Too Many Requests).
  */
-function getGenAI() {
+async function executeWithGeminiFallback(operationName, executeFn) {
     const keysStrings = process.env.GEMINI_API_KEYS || process.env.GEMINI_API_KEY;
     if (!keysStrings) {
         throw new Error("GEMINI_API_KEYS no configurada. Añádelas en tu archivo .env separadas por comas.");
     }
 
-    // Convertir de string a array separando por comas y limpiando espacios
     const keys = keysStrings.split(',').map(k => k.trim()).filter(k => k.length > 0);
+    const modelsToTry = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash-8b"];
 
-    // Balanceo secuencial: elegir la llave actual según el contador
-    const selectedKey = keys[currentKeyIndex];
+    let lastError = null;
 
-    if (keys.length > 1) {
-        console.log(`[Gemini] Usando API Key #${currentKeyIndex + 1} de un pool de ${keys.length} llaves.`);
-        // Avanzar el índice; si llega al final, vuelve a 0 (Round Robin)
-        currentKeyIndex = (currentKeyIndex + 1) % keys.length;
+    // Intentar con cada llave del pool
+    for (let i = 0; i < keys.length; i++) {
+        const keyIndex = (currentKeyIndex + i) % keys.length;
+        const key = keys[keyIndex];
+        const client = new GoogleGenerativeAI(key);
+
+        // Con cada llave, intentar con los modelos configurados en orden
+        for (const modelName of modelsToTry) {
+            try {
+                const result = await executeFn(client, modelName);
+
+                // Éxito: Avanzar el índice global para el próximo request general
+                currentKeyIndex = (keyIndex + 1) % keys.length;
+                return result;
+            } catch (error) {
+                lastError = error;
+                const status = error.status || error.message.split('\n')[0].substring(0, 100);
+                console.warn(`⚠️ [Gemini Fallback - ${operationName}] Key #${keyIndex + 1}/${keys.length} Modelo ${modelName} falló:`, status);
+            }
+        }
     }
 
-    return new GoogleGenerativeAI(selectedKey);
+    console.error(`❌ [Gemini Fatal - ${operationName}] Todas las llaves y modelos fallaron.`);
+    throw lastError || new Error("No hay llaves disponibles o todas han excedido su cuota (429).");
 }
 
 /**
@@ -51,27 +68,19 @@ function fileToGenerativePart(path, mimeType) {
  */
 export async function analyzeImageWithGemini(imagePath, mimeType = "image/jpeg") {
     try {
-        if (!process.env.GEMINI_API_KEY) {
-            throw new Error("GEMINI_API_KEY no configurada. Añádela en tu archivo .env");
-        }
-
-        // Modelo multimodal actualizado a gemini-2.0-flash
-        const client = getGenAI();
-        const model = client.getGenerativeModel({ model: "gemini-2.0-flash" });
-
         const prompt = `Analiza esta imagen y extrae TODO el texto útil que encuentres referente a citas, eventos, invitaciones o reuniones (lugares, fechas, horas, nombres). 
     Si la imagen es solo un afiche o póster, redáctalo de manera que pueda entenderlo un modelo de Inteligencia artificial encargado de crear un evento de Google Calendar. 
     Si la imagen no tiene información de eventos, resume brevemente qué es.`;
 
-        const imageParts = [
-            fileToGenerativePart(imagePath, mimeType)
-        ];
+        const imageParts = [fileToGenerativePart(imagePath, mimeType)];
 
-        const result = await model.generateContent([prompt, ...imageParts]);
-        const response = await result.response;
-        const text = response.text();
+        return await executeWithGeminiFallback('Vision', async (client, modelName) => {
+            const model = client.getGenerativeModel({ model: modelName });
+            const result = await model.generateContent([prompt, ...imageParts]);
+            const response = await result.response;
+            return response.text().trim();
+        });
 
-        return text.trim();
     } catch (error) {
         console.error("❌ Error en Gemini Vision API:", error.message);
         return null;
@@ -83,22 +92,20 @@ export async function analyzeImageWithGemini(imagePath, mimeType = "image/jpeg")
  */
 export async function chatWithGemini(prompt, history = []) {
     try {
-        const client = getGenAI();
-        const model = client.getGenerativeModel({
-            model: "gemini-2.0-flash",
-            systemInstruction: "MODO EXPERTO: Eres Zafiro, un asistente de IA altamente avanzado y experto. Responde conversacionalmente, con precisión y de forma brillante. Usa emojis esporádicamente para dar vida a la charla."
-        });
+        return await executeWithGeminiFallback('Chat', async (client, modelName) => {
+            const model = client.getGenerativeModel({
+                model: modelName,
+                systemInstruction: "MODO EXPERTO: Eres Zafiro, un asistente de IA altamente avanzado y experto. Responde conversacionalmente, con precisión y de forma brillante. Usa emojis esporádicamente para dar vida a la charla."
+            });
 
-        const chat = model.startChat({
-            history: history,
+            const chat = model.startChat({ history: history });
+            const result = await chat.sendMessage(prompt);
+            const response = await result.response;
+            return response.text().trim();
         });
-
-        const result = await chat.sendMessage(prompt);
-        const response = await result.response;
-        return response.text().trim();
     } catch (error) {
         console.error("❌ Error en chatWithGemini:", error.message);
-        return "Hubo un error al comunicar con Gemini. Intenta de nuevo más tarde.";
+        return "⚠️ *Hubo un error al comunicar con Gemini.* Es posible que tus llaves API hayan llegado a su límite gratuito (429 Too Many Requests) o se hayan agotado. Revisa tus correos de Google Cloud o intenta más tarde.";
     }
 }
 
@@ -138,8 +145,6 @@ export async function analyzePDFWithGemini(pdfPath) {
         console.log(`✅ Texto extraído: ${pdfText.length} caracteres. Enviando a Gemini...`);
 
         // 2. Enviar el texto a Gemini como prompt normal (máx. 100k chars para no exceder límite)
-        const client = getGenAI();
-        const model = client.getGenerativeModel({ model: "gemini-2.0-flash" });
         const textToSend = pdfText.substring(0, 100000);
 
         const prompt = `Eres un analista profesional. Analiza el siguiente texto extraído de un documento PDF y devuelve tu análisis en formato JSON ESTRICTO con esta estructura exacta:
@@ -165,16 +170,20 @@ REGLAS:
 TEXTO DEL DOCUMENTO:
 ${textToSend}`;
 
-        const result = await model.generateContent(prompt);
-        const response = await result.response;
-        let text = response.text().trim();
+        return await executeWithGeminiFallback('PDF', async (client, modelName) => {
+            const model = client.getGenerativeModel({ model: modelName });
 
-        // Limpiar posibles backticks de markdown que Gemini añada
-        text = text.replace(/```json/g, '').replace(/```/g, '').trim();
+            const result = await model.generateContent(prompt);
+            const response = await result.response;
+            let text = response.text().trim();
 
-        const analysis = JSON.parse(text);
-        console.log('✅ Análisis PDF completado:', analysis.title);
-        return analysis;
+            // Limpiar posibles backticks de markdown que Gemini añada
+            text = text.replace(/```json/g, '').replace(/```/g, '').trim();
+
+            const analysis = JSON.parse(text);
+            console.log(`✅ Análisis PDF completado (${modelName}):`, analysis.title);
+            return analysis;
+        });
 
     } catch (error) {
         console.error("❌ Error analizando PDF con Gemini:", error.message);

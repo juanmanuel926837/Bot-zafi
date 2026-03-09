@@ -370,8 +370,21 @@ async function handleImage(msg, from) {
     // 3. Pasar contexto al analizador de Groq/Calendar
     const eventDetails = await analyzeText(extractedText);
 
-    if (eventDetails.error) {
-      await sendReply(from, '⚠️ No se encontró un evento claro, pero aquí tienes la lectura de la imagen.', msg);
+    if (eventDetails.error || !eventDetails.is_event) {
+      // Activar modo experto para chatear sobre la imagen si no es un evento
+      setUserState(from, STATE_GEMINI);
+      if (!userSessions[from].geminiHistory) userSessions[from].geminiHistory = [];
+
+      // Guardar el contexto inicial en el historial para que Gemini sepa de qué hablamos
+      userSessions[from].geminiHistory.push({ role: "user", parts: [{ text: `Te envié una imagen que decía o contenía esto: "${extractedText}"` }] });
+      userSessions[from].geminiHistory.push({ role: "model", parts: [{ text: `Sí, he analizado la imagen y extraje esa información. ¿Qué deseas hacer con ella?` }] });
+
+      await sendReply(from,
+        `📸 *He analizado tu foto:*\n"${extractedText.substring(0, 300)}..."\n\n` +
+        `⚠️ No parece ser una invitación a un evento.\n\n` +
+        `🧠 *[Modo IA Activado]*\n¿Qué te gustaría hacer con esta imagen? Puedo traducirla, resumirla, o responder preguntas. (Escribe *"Salir"* para terminar)`,
+        msg
+      );
       return;
     }
 
