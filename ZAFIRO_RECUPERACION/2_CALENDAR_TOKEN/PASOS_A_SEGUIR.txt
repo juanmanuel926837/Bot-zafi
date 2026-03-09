@@ -1,0 +1,17 @@
+¡HOLA! SIGUE ESTOS PASOS CUANDO GOOGLE CALENDAR DEJE DE FUNCIONAR:
+
+1. Dale DOBLE CLIC al archivo "2_DALE_DOBLE_CLIC_AQUI.bat".
+   (Se abrirá una ventana negra brillante).
+
+2. En esa ventana negra aparecerá un ENLACE LARGO (Link) que empieza por "https://accounts.google.com...".
+
+3. Sombrea ese enlace completo con tu mouse, presiona Ctrl+C (Copiar) y pégalo en tu navegador de Chrome normal (Ctrl+V).
+
+4. Inicia sesión con la cuenta de Google donde tienes tu Calendario y dale a "Continuar" o "Permitir" a todo lo que te pregunte.
+
+5. ¡Mágia! La ventana negra cambiará y te entregará el nuevo:
+   GOOGLE_REFRESH_TOKEN (Serán un montón de letras y números revueltos).
+
+Copia TODAS esas letras revueltas, ve a tu panel de Render.com, busca las "Environment Variables" y pégalas reemplazando la llave vieja que está bajo el nombre de: GOOGLE_REFRESH_TOKEN
+
+Eso es todo. Zafiro volverá a poder agendar citas.

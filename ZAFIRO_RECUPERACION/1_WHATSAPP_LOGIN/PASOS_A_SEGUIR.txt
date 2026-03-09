@@ -1,0 +1,18 @@
+¡HOLA! NO NECESITAS SABER PROGRAMACIÓN.
+SOLO SIGUE ESTOS 4 PASOS SIMPLES:
+
+1. Asegúrate de tener apagado el bot principal (Zafiro) si es que estaba corriendo en esta computadora.
+   
+2. Dale DOBLE CLIC al archivo "1_DALE_DOBLE_CLIC_AQUI.bat".
+   (Aparecerá una ventana negra que tardará un minuto en instalar unas cosas y luego te mostrará un Código QR grande).
+
+3. Abre WhatsApp en tu celular principal (el que usará Zafiro), ve a "Dispositivos Vinculados" y escanea ese Código QR luminoso en tu pantalla de la PC.
+   
+4. Cuando la ventana negra te diga "EXITO", revisa esta misma carpeta. ¡Habrá aparecido un archivo llamado "EL_LINK_PARA_RENDER.txt"!
+
+Ábrelo, dale a Seleccionar Todo (Ctrl+E) y copia "TODO" ese texto gigantesco que tiene adentro.
+
+Finalmente, vas a la página web de tu plataforma en la Nube (Render), te vas a las Variables de Entorno y lo pegas en la variable que se llama: WHATSAPP_SESSION
+
+¡Listo! Eso es TODO lo que necesitabas hacer en tu computadora. Zafiro nacerá en la nube conectada a tu WhatsApp permanentemente.
+Ya puedes borrar esta carpeta entera si deseas, o guardarla para cuando necesites renovar la sesión de WhatsApp el proximo año.
