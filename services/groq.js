@@ -38,11 +38,24 @@ export async function transcribeAudio(audioSource) {
                 timeout: 30000,
             });
             const buffer = Buffer.from(response.data);
+
             // Guardar temporalmente
             const tmpPath = `./tmp/dl_audio_${Date.now()}.ogg`;
             if (!fs.existsSync('./tmp')) fs.mkdirSync('./tmp');
             fs.writeFileSync(tmpPath, buffer);
-            form.append('file', fs.createReadStream(tmpPath), 'audio.ogg');
+
+            // CONVERSIÓN FORZOSA a MP3
+            console.log('🔄 Convirtiendo audio http de PTT Ogg a MP3 limpio...');
+            processedAudioPath = tmpPath.replace('.ogg', '.mp3');
+            try {
+                await execPromise(`ffmpeg -y -i "${tmpPath}" -acodec libmp3lame -ab 128k "${processedAudioPath}"`);
+                console.log('✅ Audio convertido exitosamente a MP3');
+            } catch (ffmpegErr) {
+                console.error('❌ Error convirtiendo http webm/ogg con FFmpeg:', ffmpegErr);
+                processedAudioPath = tmpPath;
+            }
+
+            form.append('file', fs.createReadStream(processedAudioPath), 'audio.mp3');
         } else {
             throw new Error('Formato de audio no soportado');
         }
@@ -68,9 +81,15 @@ export async function transcribeAudio(audioSource) {
 
         console.log('✅ Transcripción:', groqResponse.data.text);
 
-        // Limpiamos el MP3 fantasma que hayamos generado temporalmente
+        // 🧹 Limpiamos ABSOLUTAMENTE TODO el rastro local o temporal que dejamos en disco
         if (processedAudioPath !== audioSource) {
             try { fs.unlinkSync(processedAudioPath); } catch (e) { }
+        }
+
+        // Destruir el `.ogg` web si fue creado por el Flow HTTP
+        if (audioSource.startsWith('http')) {
+            const originalTmp = processedAudioPath.replace('.mp3', '.ogg');
+            try { fs.unlinkSync(originalTmp); } catch (e) { }
         }
 
         return groqResponse.data.text;
