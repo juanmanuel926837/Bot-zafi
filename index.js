@@ -13,7 +13,6 @@ import path from 'path';
 import { transcribeAudio, analyzeText, chatWithAI } from './services/groq.js';
 import { createEvent, oauth2Client } from './services/calendar.js';
 import { analyzeImageWithGemini, chatWithGemini } from './services/gemini.js';
-import { createNotebook, addSourceFile, generateStudioArtifact, downloadArtifact } from './services/notebooklm.js';
 
 dotenv.config();
 
@@ -28,7 +27,6 @@ const ALLOWED_USERS = ['51901655069', '267567956517117'];
 const userSessions = {};
 const STATE_NORMAL = 'NORMAL';
 const STATE_GEMINI = 'GEMINI';
-const STATE_NOTEBOOKLM = 'NOTEBOOKLM';
 
 function getUserState(from) {
   if (!userSessions[from]) {
@@ -42,17 +40,6 @@ function setUserState(from, state) {
     userSessions[from] = {};
   }
   userSessions[from].state = state;
-}
-
-function setUserNotebookId(from, id) {
-  if (!userSessions[from]) {
-    userSessions[from] = {};
-  }
-  userSessions[from].notebookId = id;
-}
-
-function getUserNotebookId(from) {
-  return userSessions[from]?.notebookId || null;
 }
 
 let sock = null;
@@ -243,11 +230,7 @@ async function handleMessage(msg) {
     return;
   }
 
-  // ─── DOCUMENTOS (NOTEBOOKLM) ────────────────────────────────────────
-  if (messageContent.documentMessage) {
-    await handleDocument(msg, from);
-    return;
-  }
+
 
   // ─── TEXTO ──────────────────────────────────────────────────────────
   const text = messageContent.conversation
@@ -406,74 +389,7 @@ async function handleImage(msg, from) {
   }
 }
 
-// ═══════════════════════════════════════════════════════════════════════════
-// ║                       PROCESAR DOCUMENTO                              ║
-// ═══════════════════════════════════════════════════════════════════════════
-async function handleDocument(msg, from) {
-  try {
-    const docMsg = msg.message.documentMessage;
-    const fileName = docMsg.fileName || `documento_${Date.now()}.pdf`;
 
-    console.log(`📄 Procesando documento: ${fileName}`);
-    await sendReply(from, `📥 *Descargando documento:* ${fileName}...\nDame un momento.`, msg);
-
-    // 1. Descargar el documento
-    const buffer = await downloadMediaMessage(msg, 'buffer', {});
-
-    if (!buffer || buffer.length === 0) {
-      await sendReply(from, '❌ No pude descargar el documento. Intenta de nuevo.', msg);
-      return;
-    }
-
-    // 2. Guardar archivo
-    const tmpDir = './tmp';
-    if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir);
-    const tmpPath = path.join(tmpDir, fileName);
-    fs.writeFileSync(tmpPath, buffer);
-
-    // 3. Pasar al Estado NOTEBOOKLM
-    setUserState(from, STATE_NOTEBOOKLM);
-
-    // 4. Intentar subirlo a NotebookLM
-    await sendReply(from, `✅ Guardado.\n\n📚 *Conectando a tu IA de NotebookLM...* 🔌`, msg);
-
-    // 4.1. Crear Cuaderno
-    const nbName = `Doc_${Date.now()}`;
-    const createRes = await createNotebook(nbName);
-    if (!createRes.success) {
-      await sendReply(from, `❌ Falló la conexión local con NotebookLM:\n${createRes.error}`, msg);
-      return;
-    }
-    const nbId = createRes.notebook_id;
-
-    // 4.2. Subir PDF al Cuaderno
-    const nlmRes = await addSourceFile(nbId, tmpPath, fileName);
-
-    // Limpiar Temp
-    try { fs.unlinkSync(tmpPath); } catch (e) { }
-
-    if (!nlmRes.success) {
-      await sendReply(from, `⚠️ Error inyectando el PDF en NotebookLM:\n${nlmRes.error}`, msg);
-      setUserState(from, STATE_NORMAL);
-    } else {
-      setUserNotebookId(from, nbId);
-      await sendReply(from,
-        `✅ ¡*${fileName}* inyectado en NotebookLM!\n\n` +
-        `¿Qué deseas que genere con este documento?\n` +
-        `Escribe el *NÚMERO*:\n\n` +
-        `*1.* 📈 Infografía Visual\n` +
-        `*2.* 📊 Reporte PDF\n` +
-        `*3.* 🎙️ Podcast (Audio MP3)\n\n` +
-        `_(O escribe "Salir" para terminar)_`,
-        msg
-      );
-    }
-
-  } catch (error) {
-    console.error('❌ Error procesando documento:', error);
-    await sendReply(from, '❌ Error al leer o descargar el documento.', msg);
-  }
-}
 
 // ═══════════════════════════════════════════════════════════════════════════
 // ║                       PROCESAR TEXTO                                  ║
@@ -487,13 +403,7 @@ async function handleText(text, from, msg, isAudio = false) {
 
     const currentState = getUserState(from);
 
-    // ─── Orquestador: Interceptor de Comandos de NLM Globales ─────────────
-    const isNlmIntent = lower.includes('infografía') || lower.includes('infografia') || lower.includes('reporte') || lower.includes('podcast') || lower.includes('resumen visual');
-    if (isNlmIntent && currentState !== STATE_NOTEBOOKLM) {
-      setUserState(from, STATE_NOTEBOOKLM);
-      await sendReply(from, '📚 *Modo Documentos (NotebookLM) ACTIVADO*\n\n¡Genial! Para crear eso que me pides, por favor *envíame el documento PDF* primero.', msg);
-      return;
-    }
+
 
     // ─── Orquestador: Interceptor de Comandos de Estado ─────────────
     if (lower.includes('activa el modo súper inteligente') ||
@@ -530,90 +440,7 @@ async function handleText(text, from, msg, isAudio = false) {
       return;
     }
 
-    if (currentState === STATE_NOTEBOOKLM) {
-      if (['salir', 'salir del modo', 'volver', 'cancelar'].some(cmd => lower.includes(cmd))) {
-        setUserState(from, STATE_NORMAL);
-        setUserNotebookId(from, null);
-        await sendReply(from, '✅ Cerré tu carpeta en NotebookLM. ¿En qué más te ayudo?', msg);
-        return;
-      }
 
-      const nbId = getUserNotebookId(from);
-      if (!nbId) {
-        await sendReply(from, '⚠️ No tienes un cuaderno activo. Sube un documento primero.', msg);
-        setUserState(from, STATE_NORMAL);
-        return;
-      }
-
-      // ── Comprensión de Lenguaje Natural para opciones ──
-      let selKey = text.trim();
-      if (lower.includes('infografía') || lower.includes('infografia') || lower.includes('visual')) selKey = '1';
-      else if (lower.includes('reporte') || lower.includes('pdf')) selKey = '2';
-      else if (lower.includes('audio') || lower.includes('podcast') || lower.includes('mp3')) selKey = '3';
-
-      const optionMap = {
-        '1': { type: 'infographic', name: 'Infografía Visual' },
-        '2': { type: 'report', name: 'Reporte' },
-        '3': { type: 'audio', name: 'Podcast / Audio' }
-      };
-
-      const selected = optionMap[selKey];
-
-      if (!selected) {
-        await sendReply(from, '❓ Por favor, responde con el número (1, 2 o 3) o dime "Quiero una infografía". Escribe "Salir" para terminar.', msg);
-        return;
-      }
-
-      try {
-        await sendReply(from, `⏳ Generando tu *${selected.name}* en NotebookLM...\nEsto puede tomar un par de minutos, Zafiro te asiste y te notificará cuando acabe. ¡No te vayas!`, msg);
-
-        // 1. Mandar a Generar
-        const genRes = await generateStudioArtifact(nbId, selected.type);
-        if (!genRes.success) throw new Error(genRes.error || "Falla al ordenar la creación en NLM");
-
-        // 2. Descargar el Render Final (Espera larga)
-        await sendReply(from, `📥 Render de NotebookLM completado. Ahora lo estoy descargando a tu WhatsApp...`, msg);
-        const dlRes = await downloadArtifact(nbId, selected.type);
-
-        if (!dlRes.success) throw new Error(dlRes.error || "Falla al descargar el archivo");
-
-        const ext = selected.type === 'audio' ? 'm4a' : selected.type === 'infographic' ? 'png' : 'md';
-        const docName = dlRes.filename || `NotebookLM_Zafiro.${ext}`;
-
-        // 3. Escribir temporal y Enviar
-        const tmpPath = path.join('./tmp', docName);
-        fs.writeFileSync(tmpPath, dlRes.buffer);
-
-        if (selected.type === 'audio') {
-          await sock.sendMessage(from, {
-            audio: { url: tmpPath },
-            mimetype: 'audio/mp4',
-            ptt: false
-          }, { quoted: msg });
-        } else if (selected.type === 'infographic') {
-          await sock.sendMessage(from, {
-            image: { url: tmpPath },
-            caption: '📈 Infografía de tu documento por NotebookLM.'
-          }, { quoted: msg });
-        } else {
-          await sock.sendMessage(from, {
-            document: { url: tmpPath },
-            mimetype: dlRes.contentType || 'application/pdf',
-            fileName: docName
-          }, { quoted: msg });
-        }
-
-        // Limpieza final
-        try { fs.unlinkSync(tmpPath); } catch (e) { }
-        await sendReply(from, '🎉 ¡Aquí tienes el resultado! Puedes pedir otro número o escribir "Salir".', msg);
-
-      } catch (err) {
-        setUserState(from, STATE_NORMAL);
-        setUserNotebookId(from, null);
-        await sendReply(from, '❌ NotebookLM rebotó en error: ' + err.message + '\n\n_Volviendo al bot normal por seguridad._', msg);
-      }
-      return;
-    }
 
     // ─── Flujo STATE_NORMAL (Comandos Básicos) ────────────────────
     if (['hola', 'hi', 'hello', 'hey', 'inicio'].includes(lower)) {
