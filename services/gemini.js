@@ -4,7 +4,30 @@ import dotenv from "dotenv";
 
 dotenv.config();
 
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+// Ya no se inicializa globalmente con una sola llave
+// const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+
+/**
+ * Obtiene una instancia de Gemini rotando aleatoriamente entre las llaves provistas
+ */
+function getGenAI() {
+    const keysStrings = process.env.GEMINI_API_KEYS || process.env.GEMINI_API_KEY;
+    if (!keysStrings) {
+        throw new Error("GEMINI_API_KEYS no configurada. Añádelas en tu archivo .env separadas por comas.");
+    }
+
+    // Convertir de string a array separando por comas y limpiando espacios
+    const keys = keysStrings.split(',').map(k => k.trim()).filter(k => k.length > 0);
+
+    // Balanceo simple: elegir una llave aleatoria para esta petición
+    const selectedKey = keys[Math.floor(Math.random() * keys.length)];
+
+    if (keys.length > 1) {
+        console.log(`[Gemini] Usando API Key de un pool de ${keys.length} llaves.`);
+    }
+
+    return new GoogleGenerativeAI(selectedKey);
+}
 
 /**
  * Lee la imagen y la convierte a GoogleGenerativeAI.Part object
@@ -27,8 +50,9 @@ export async function analyzeImageWithGemini(imagePath, mimeType = "image/jpeg")
             throw new Error("GEMINI_API_KEY no configurada. Añádela en tu archivo .env");
         }
 
-        // Usamos el modelo rápido y multimodal: gemini-1.5-flash
-        const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
+        // Usamos el modelo rápido y multimodal: gemini-1.5-flash obteniendo el cliente con una llave aleatoria
+        const client = getGenAI();
+        const model = client.getGenerativeModel({ model: "gemini-1.5-flash" });
 
         const prompt = `Analiza esta imagen y extrae TODO el texto útil que encuentres referente a citas, eventos, invitaciones o reuniones (lugares, fechas, horas, nombres). 
     Si la imagen es solo un afiche o póster, redáctalo de manera que pueda entenderlo un modelo de Inteligencia artificial encargado de crear un evento de Google Calendar. 
@@ -54,11 +78,8 @@ export async function analyzeImageWithGemini(imagePath, mimeType = "image/jpeg")
  */
 export async function chatWithGemini(prompt, history = []) {
     try {
-        if (!process.env.GEMINI_API_KEY) {
-            return "GEMINI_API_KEY no configurada. Añádela en tu archivo .env";
-        }
-
-        const model = genAI.getGenerativeModel({
+        const client = getGenAI();
+        const model = client.getGenerativeModel({
             model: "gemini-1.5-pro",
             systemInstruction: "MODO EXPERTO: Eres Zafiro, un asistente de IA altamente avanzado y experto. Responde conversacionalmente, con precisión y de forma brillante. Usa emojis esporádicamente para dar vida a la charla."
         });
