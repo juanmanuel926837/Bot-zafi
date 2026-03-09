@@ -5,10 +5,18 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "start": "node index.js"
+    "start": "node index.js",
+    "token": "node scripts/get_refresh_token.js"
   },
   "dependencies": {
+    "@google/generative-ai": "^0.24.1",
     "@whiskeysockets/baileys": "^6.7.0",
+    "axios": "^1.13.6",
+    "dotenv": "^17.3.1",
+    "express": "^5.2.1",
+    "form-data": "^4.0.5",
+    "googleapis": "^171.4.0",
+    "pino": "^10.3.1",
     "qrcode-terminal": "^0.12.0"
   }
 }
