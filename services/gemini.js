@@ -1,6 +1,7 @@
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import fs from "fs";
 import dotenv from "dotenv";
+import PDFParser from "pdf2json";
 
 dotenv.config();
 
@@ -101,18 +102,47 @@ export async function chatWithGemini(prompt, history = []) {
     }
 }
 
+// ─── Helper: Extraer texto de un PDF localmente con pdf2json ───────────────
+function extractTextFromPDF(pdfPath) {
+    return new Promise((resolve, reject) => {
+        const pdfParser = new PDFParser();
+        pdfParser.on("pdfParser_dataError", reject);
+        pdfParser.on("pdfParser_dataReady", (pdfData) => {
+            const text = decodeURIComponent(
+                pdfData.Pages
+                    .flatMap(page => page.Texts)
+                    .map(t => t.R.map(r => r.T).join(' '))
+                    .join('\n')
+            );
+            resolve(text.trim());
+        });
+        pdfParser.loadPDF(pdfPath);
+    });
+}
+
 /**
- * Analiza un documento PDF con Gemini y devuelve un análisis estructurado en JSON
+ * Analiza un documento PDF con Gemini y devuelve un análisis estructurado en JSON.
+ * ESTRATEGIA: Extrae el texto localmente con pdf2json y lo envía a Gemini como texto plano,
+ * evitando el error 404 del inlineData/File API.
  */
 export async function analyzePDFWithGemini(pdfPath) {
     try {
+        // 1. Extraer el texto del PDF de forma local (sin API de terceros)
+        console.log('📖 Extrayendo texto del PDF localmente...');
+        const pdfText = await extractTextFromPDF(pdfPath);
+
+        if (!pdfText || pdfText.length < 10) {
+            throw new Error('No se pudo extraer texto del PDF. Puede ser un PDF escaneado sin capa de texto.');
+        }
+
+        console.log(`✅ Texto extraído: ${pdfText.length} caracteres. Enviando a Gemini...`);
+
+        // 2. Enviar el texto a Gemini como prompt normal (máx. 100k chars para no exceder límite)
         const client = getGenAI();
         const model = client.getGenerativeModel({ model: "gemini-1.5-flash" });
+        const textToSend = pdfText.substring(0, 100000);
 
-        const pdfData = fs.readFileSync(pdfPath);
-        const pdfBase64 = pdfData.toString("base64");
-
-        const prompt = `Eres un analista profesional. Analiza este documento PDF a profundidad y devuelve tu análisis en formato JSON ESTRICTO con esta estructura exacta:
+        const prompt = `Eres un analista profesional. Analiza el siguiente texto extraído de un documento PDF y devuelve tu análisis en formato JSON ESTRICTO con esta estructura exacta:
 
 {
   "title": "Título descriptivo del documento",
@@ -130,22 +160,16 @@ REGLAS:
 - Cada sección debe tener entre 2 y 5 puntos clave.
 - Los puntos deben ser oraciones completas y claras, NO copiar textualmente.
 - Genera entre 2 y 4 conclusiones accionables.
-- Responde SOLO con el JSON, sin texto adicional, sin markdown, sin backticks.`;
+- Responde SOLO con el JSON, sin texto adicional, sin markdown, sin backticks.
 
-        const result = await model.generateContent([
-            prompt,
-            {
-                inlineData: {
-                    data: pdfBase64,
-                    mimeType: "application/pdf"
-                }
-            }
-        ]);
+TEXTO DEL DOCUMENTO:
+${textToSend}`;
 
+        const result = await model.generateContent(prompt);
         const response = await result.response;
         let text = response.text().trim();
 
-        // Limpiar posibles backticks de markdown
+        // Limpiar posibles backticks de markdown que Gemini añada
         text = text.replace(/```json/g, '').replace(/```/g, '').trim();
 
         const analysis = JSON.parse(text);
