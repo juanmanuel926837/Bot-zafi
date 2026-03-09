@@ -1,16 +1,35 @@
 import axios from 'axios';
 import FormData from 'form-data';
 import fs from 'fs';
+import { exec } from 'child_process';
+import util from 'util';
+
+const execPromise = util.promisify(exec);
 
 // ─── Transcribir audio (acepta ruta de archivo local o URL) ─────────────────
 export async function transcribeAudio(audioSource) {
     try {
         const form = new FormData();
 
+        let processedAudioPath = audioSource;
+
         if (fs.existsSync(audioSource)) {
-            // Archivo local (desde Baileys)
+            // Archivo local OGG (desde Baileys)
             console.log('📥 Audio local:', audioSource);
-            form.append('file', fs.createReadStream(audioSource), 'audio.ogg');
+
+            // CONVERSIÓN FORZOSA a MP3 para Groq usando FFMPEG
+            console.log('🔄 Convirtiendo audio de PTT Ogg a MP3 limpio...');
+            processedAudioPath = audioSource.replace('.ogg', '.mp3');
+            try {
+                await execPromise(`ffmpeg -y -i "${audioSource}" -acodec libmp3lame -ab 128k "${processedAudioPath}"`);
+                console.log('✅ Audio convertido exitosamente a MP3');
+            } catch (ffmpegErr) {
+                console.error('❌ Error convirtiendo con FFmpeg:', ffmpegErr);
+                // Si ffmpeg falla por alguna razón (ej. local no instalado), enviamos el OGG como respaldo.
+                processedAudioPath = audioSource;
+            }
+
+            form.append('file', fs.createReadStream(processedAudioPath), 'audio.mp3');
         } else if (audioSource.startsWith('http')) {
             // URL directa (respaldo)
             console.log('📥 Descargando audio desde:', audioSource);
@@ -48,6 +67,12 @@ export async function transcribeAudio(audioSource) {
         );
 
         console.log('✅ Transcripción:', groqResponse.data.text);
+
+        // Limpiamos el MP3 fantasma que hayamos generado temporalmente
+        if (processedAudioPath !== audioSource) {
+            try { fs.unlinkSync(processedAudioPath); } catch (e) { }
+        }
+
         return groqResponse.data.text;
 
     } catch (error) {
