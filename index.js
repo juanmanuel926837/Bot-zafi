@@ -608,7 +608,9 @@ async function handleText(text, from, msg, isAudio = false) {
         await sendReply(from, '🎉 ¡Aquí tienes el resultado! Puedes pedir otro número o escribir "Salir".', msg);
 
       } catch (err) {
-        await sendReply(from, '❌ NotebookLM rebotó en error: ' + err.message, msg);
+        setUserState(from, STATE_NORMAL);
+        setUserNotebookId(from, null);
+        await sendReply(from, '❌ NotebookLM rebotó en error: ' + err.message + '\n\n_Volviendo al bot normal por seguridad._', msg);
       }
       return;
     }
