@@ -190,3 +190,62 @@ ${textToSend}`;
         throw error;
     }
 }
+
+/**
+ * Genera un reporte HTML profesional avanzado extrayendo texto del PDF localmente y enviando un prompt complejo a Gemini.
+ */
+export async function generateAdvancedHTMLWithGemini(pdfPath) {
+    try {
+        console.log('📖 Extrayendo texto del PDF para diseño avanzado...');
+        const pdfText = await extractTextFromPDF(pdfPath);
+
+        if (!pdfText || pdfText.length < 10) {
+            throw new Error('No se pudo extraer texto del PDF. Puede ser un PDF escaneado sin capa de texto.');
+        }
+
+        console.log(`✅ Texto extraído: ${pdfText.length} caracteres. Solicitando diseño HTML a Gemini...`);
+        const textToSend = pdfText.substring(0, 100000);
+
+        const prompt = `Eres un diseñador editorial experto y desarrollador Frontend de élite. Tu objetivo es tomar el texto extraído de un documento PDF proporcionado a continuación y transformarlo en un reporte ejecutivo visualmente impresionante en código HTML5 puro. 
+
+Este HTML será procesado por Puppeteer para generar un PDF de alta calidad en formato A4 para imprimir o leer digitalmente. No puedes usar librerías externas ni JavaScript, TODO el diseño debe resolverse con CSS puro (flexbox, grid, gradients, variables) incrustado en la etiqueta <style>. 
+
+REGLAS ESTRICTAS DE DISEÑO:
+1. TEMA OSCURO EJECUTIVO: El fondo general debe ser negro elegante (#0a0a0a). Los contenedores y tarjetas deben usar grises carbón (#151515, #1e1e1e) con bordes o brillos sutiles en azul eléctrico (#00d4ff) para destacar. El texto principal debe ser un gris claro muy legible (#e0e0e0).
+2. TIPOGRAFÍA: Importa e utiliza EXCLUSIVAMENTE Google Fonts: 'Orbitron' para títulos (h1, h2, h3) dándole un toque tecnológico, y 'Rajdhani' (peso 400 y 600) para todo el cuerpo de texto, descripciones y tablas.
+3. LONGITUD: El diseño debe producir MÍNIMO 8 páginas A4. Si el documento original es corto, DEBES expandir y enriquecer la información: infiere contextos, redacta introducciones amplias, elabora sobre los puntos clave e inventa ejemplos ilustrativos pertinentes para que la longitud y valor visual justifiquen un reporte completo. Bajo NINGUNA circunstancia generes un resumen de un párrafo.
+4. PROHIBICIONES: ABSOLUTAMENTE PROHIBIDO devolver texto plano, markdown o simples viñetas (ul/li) sin un profundo tratamiento de estilo CSS. Si vas a listar puntos, conviértelos en tarjetas (cards) visuales, grillas (CSS Grid) o representaciones de timeline.
+5. PÁGINAS FORZADAS (Usa la propiedad CSS \`page-break-after: always;\` para forzar cortes):
+   - PÁGINA 1: PORTADA IMPACTANTE. Debe abarcar toda la página con un gradiente oscuro, el TÍTULO grande del documento, subtítulo, nombre del autor/bot y fecha.
+   - PÁGINA 2: ÍNDICE VISUAL. Una tabla de contenidos estilizada que muestre las secciones principales organizadas en bloques.
+   - PÁGINAS INTERNAS (Mínimo 6 secciones): Cada sección debe explorar un tema distinto del documento. Alterna estructuras visuales: no repitas el mismo layout en la sección 3 que en la 4.
+6. ELEMENTOS VISUALES OBLIGATORIOS (Construidos solo con HTML/CSS):
+   - Gráficas CSS: Si mencionas porcentajes o números, diseña barras de progreso o "donuts" usando bordes redondeados y gradientes (ej: un div con un \`width\` porcentual de relleno progresivo).
+   - Timeline Analítico: Si hay pasos, evolución o historia, plásmalo usando una línea vertical en CSS de la cual salgan cajas de información a los costados.
+   - Tablas Estilizadas: Si hay comparaciones o múltiples datos, usa un elemento <table> pero estilízalo con estética Cyberpunk/Futurista: bordes sutiles en #00d4ff, filas alternas tenuemente sombreadas en gris, y tipografía en negrita para las cabeceras.
+7. PÁGINA FINAL: Conclusiones clave (Highlights). Una página final con fondo ligeramente azul (#050b14) y cajas de texto de alto contraste destacando 3 a 5 conclusiones críticas y recomendaciones ejecutivas dictaminadas por tu IA.
+
+TU RESPUESTA ÚNICAMENTE DEBE CONTENER EL CÓDIGO HTML (empezando con <!DOCTYPE html> y terminando con </html>). No digas "aquí tienes el código" ni uses bloques markdown (\`\`\`html), solo manda estrictamente la cadena de texto HTML para inyección directa.
+
+TEXTO DEL DOCUMENTO A PROCESAR Y ENRIQUECER:
+${textToSend}`;
+
+        return await executeWithGeminiFallback('HTML_PDF', async (client, modelName) => {
+            const model = client.getGenerativeModel({ model: modelName });
+
+            const result = await model.generateContent(prompt);
+            const response = await result.response;
+            let text = response.text().trim();
+
+            // Limpiar block quotes markdown html por si acaso
+            text = text.replace(/```html/g, '').replace(/```/g, '').trim();
+
+            console.log(`✅ Diseño HTML avanzado completado (${modelName}) - Tamaño: ${text.length} caracteres.`);
+            return text;
+        });
+
+    } catch (error) {
+        console.error("❌ Error generando HTML avanzado con Gemini:", error.message);
+        throw error;
+    }
+}

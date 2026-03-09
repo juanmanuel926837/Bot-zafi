@@ -1,4 +1,5 @@
 import PptxGenJS from 'pptxgenjs';
+import puppeteer from 'puppeteer';
 import PDFDocument from 'pdfkit';
 import fs from 'fs';
 import path from 'path';
@@ -108,13 +109,13 @@ export async function generatePPT(analysis) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// ║                  GENERADOR DE PDF                                     ║
+// ║                  GENERADOR DE PDF (BÁSICO)                            ║
 // ═══════════════════════════════════════════════════════════════════════════
 export async function generatePDFReport(analysis) {
     return new Promise((resolve, reject) => {
         const tmpDir = './tmp';
         if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir);
-        const fileName = `Zafiro_Informe_${Date.now()}.pdf`;
+        const fileName = `Zafiro_Informe_Basico_${Date.now()}.pdf`;
         const filePath = path.join(tmpDir, fileName);
 
         const doc = new PDFDocument({
@@ -172,4 +173,56 @@ export async function generatePDFReport(analysis) {
         stream.on('finish', () => resolve({ filePath, fileName }));
         stream.on('error', reject);
     });
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// ║                  GENERADOR DE HTML Y PDF PROFESIONAL (PUPPETEER)        ║
+// ═══════════════════════════════════════════════════════════════════════════
+export async function generateProfessionalPDFReport(htmlContent) {
+    const tmpDir = './tmp';
+    if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir);
+    const fileName = `Zafiro_Informe_Profesional_${Date.now()}.pdf`;
+    const filePath = path.join(tmpDir, fileName);
+
+    // Configurar path y argumentos para Entornos de Producción (ej. Render dockerized) como también Local
+    const executablePath = process.env.PUPPETEER_EXECUTABLE_PATH || null;
+    let browserOptions = {
+        headless: "new",
+        args: [
+            '--no-sandbox',
+            '--disable-setuid-sandbox',
+            '--disable-dev-shm-usage',
+            '--disable-gpu'
+        ]
+    };
+
+    if (executablePath) {
+        browserOptions.executablePath = executablePath;
+    }
+
+    let browser;
+    try {
+        browser = await puppeteer.launch(browserOptions);
+        const page = await browser.newPage();
+
+        // Cargar HTML
+        await page.setContent(htmlContent, { waitUntil: 'networkidle0' });
+
+        // Exportar a PDF
+        await page.pdf({
+            path: filePath,
+            format: 'A4',
+            printBackground: true,
+            margin: { top: '0', right: '0', bottom: '0', left: '0' }
+        });
+
+        return { filePath, fileName };
+    } catch (error) {
+        console.error("Puppeteer PDF generation error:", error);
+        throw error;
+    } finally {
+        if (browser) {
+            await browser.close();
+        }
+    }
 }

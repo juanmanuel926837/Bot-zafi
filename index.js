@@ -12,8 +12,9 @@ import fs from 'fs';
 import path from 'path';
 import { transcribeAudio, analyzeText, chatWithAI } from './services/groq.js';
 import { createEvent, oauth2Client, checkAndNotifyUpcomingEvents } from './services/calendar.js';
-import { analyzeImageWithGemini, chatWithGemini, analyzePDFWithGemini } from './services/gemini.js';
-import { generatePPT, generatePDFReport } from './services/docgen.js';
+import { analyzeImageWithGemini, chatWithGemini, analyzePDFWithGemini, generateAdvancedHTMLWithGemini } from './services/gemini.js';
+import { generatePPT, generatePDFReport, generateProfessionalPDFReport } from './services/docgen.js';
+import { getPersonalidad } from './personalidad.js';
 import cron from 'node-cron';
 import { getAINewsDigest } from './services/newsRadar.js';
 
@@ -46,13 +47,17 @@ function setUserState(from, state) {
   userSessions[from].state = state;
 }
 
-function setUserDocAnalysis(from, analysis) {
+function setUserDocData(from, analysis, tmpPath = null) {
   if (!userSessions[from]) userSessions[from] = {};
   userSessions[from].docAnalysis = analysis;
+  userSessions[from].docPath = tmpPath;
 }
 
-function getUserDocAnalysis(from) {
-  return userSessions[from]?.docAnalysis || null;
+function getUserDocData(from) {
+  return {
+    analysis: userSessions[from]?.docAnalysis || null,
+    docPath: userSessions[from]?.docPath || null
+  };
 }
 
 let sock = null;
@@ -433,12 +438,12 @@ async function handleDocument(msg, from) {
     const fileName = `${Date.now()}_${rawName.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
 
     console.log(`📄 Procesando documento: ${rawName}`);
-    await sendReply(from, `📥 *Recibido:* ${rawName}\n\n🧠 _Analizando con Gemini..._\nEsto puede tomar un momento.`, msg);
+    await sendReply(from, `📥 *Recibido:* ${rawName}\n\n🧠 _Procesando con algoritmos superiores..._`, msg);
 
     // 1. Descargar el documento
     const buffer = await downloadMediaMessage(msg, 'buffer', {});
     if (!buffer || buffer.length === 0) {
-      await sendReply(from, '❌ No pude descargar el documento. Intenta de nuevo.', msg);
+      await sendReply(from, getPersonalidad('noEncuentraInfo'), msg);
       return;
     }
 
@@ -452,15 +457,16 @@ async function handleDocument(msg, from) {
     const analysis = await analyzePDFWithGemini(tmpPath);
 
     // 4. Guardar análisis y cambiar estado
-    setUserDocAnalysis(from, analysis);
+    setUserDocData(from, analysis, tmpPath);
     setUserState(from, STATE_DOCUMENT);
 
     await sendReply(from,
       `✅ *"${analysis.title}"*\n\n` +
-      `📊 ${analysis.sections?.length || 0} secciones encontradas\n\n` +
-      `¿Qué quieres que genere?\n\n` +
+      getPersonalidad('analisisDocumento') + `\n\n` +
+      `¿Qué tarea menor deseas que procese ahora?\n\n` +
       `*1️⃣* 📊 *Presentación PowerPoint*\n` +
-      `*2️⃣* 📄 *Informe PDF*\n\n` +
+      `*2️⃣* 📄 *Informe PDF (Análisis Básico)*\n` +
+      `*3️⃣* 🌐 *Informe PDF Web (Diseño Profesional HTML)*\n\n` +
       `_(Escribe el número o "Salir" para cancelar)_`,
       msg
     );
@@ -469,10 +475,8 @@ async function handleDocument(msg, from) {
     console.error('❌ Error procesando documento:', error);
     // ⚠️ FIX: Asegurar que el estado no quede bloqueado en STATE_DOCUMENT si hubo error
     setUserState(from, STATE_NORMAL);
-    setUserDocAnalysis(from, null);
-    await sendReply(from, '❌ No pude analizar el documento. Verifica que sea un PDF válido e intenta de nuevo.', msg);
-  } finally {
-    // ⚠️ FIX: Limpiar el tmp SIEMPRE, haya error o no (previene memory leaks en Render)
+    setUserDocData(from, null);
+    await sendReply(from, getPersonalidad('errorTecnico'), msg);
     if (tmpPath) {
       try { fs.unlinkSync(tmpPath); } catch (e) { /* ignore */ }
     }
@@ -487,6 +491,13 @@ async function handleText(text, from, msg, isAudio = false) {
     const lower = text.toLowerCase().trim();
     if (!isAudio) {
       console.log(`💬 Texto: "${text}"`);
+
+      // Interceptar mensajes sin sentido (muy cortos o puros emojis)
+      const clearText = text.replace(/[\u{1F600}-\u{1F64F}\u{1F300}-\u{1F5FF}\u{1F680}-\u{1F6FF}\u{1F700}-\u{1F77F}\u{1F780}-\u{1F7FF}\u{1F800}-\u{1F8FF}\u{1F900}-\u{1F9FF}\u{1FA00}-\u{1FA6F}\u{1FA70}-\u{1FAFF}\u{1FAB0}-\u{1FABF}\u{1FAC0}-\u{1FACF}\u{1FAD0}-\u{1FADF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/gu, '').trim();
+      if (clearText.length < 2 && !['1', '2', '3'].includes(lower)) {
+        await sendReply(from, getPersonalidad('mensajeCorto'), msg);
+        return;
+      }
     }
 
     const currentState = getUserState(from);
@@ -499,7 +510,7 @@ async function handleText(text, from, msg, isAudio = false) {
       lower.includes('modo súper')) {
       setUserState(from, STATE_GEMINI);
       userSessions[from].geminiHistory = [];
-      await sendReply(from, '🧠 *Modo Súper Inteligente ACTIVADO*\n\nGemini procesará todas tus peticiones a partir de ahora, sin interactuar con tu Calendario.\nPara volver, escribe: *"Salir de este modo"* o *"Volver al modo normal"*.', msg);
+      await sendReply(from, getPersonalidad('modoSuperActivado'), msg);
       return;
     }
 
@@ -510,9 +521,9 @@ async function handleText(text, from, msg, isAudio = false) {
       if (currentState !== STATE_NORMAL) {
         setUserState(from, STATE_NORMAL);
         userSessions[from].geminiHistory = [];
-        await sendReply(from, '✅ *Modo Súper Inteligente DESACTIVADO*\n\nDe vuelta al modo normal del Agendador de Google Calendar.', msg);
+        await sendReply(from, getPersonalidad('modoSuperDesactivado'), msg);
       } else {
-        await sendReply(from, 'Ya te encuentras en el modo normal.', msg);
+        await sendReply(from, 'Ese estado precario ya está activo.', msg);
       }
       return;
     }
@@ -532,25 +543,28 @@ async function handleText(text, from, msg, isAudio = false) {
     if (currentState === STATE_DOCUMENT) {
       if (['salir', 'cancelar', 'volver'].some(cmd => lower.includes(cmd))) {
         setUserState(from, STATE_NORMAL);
-        setUserDocAnalysis(from, null);
-        await sendReply(from, '✅ Análisis descartado. ¿En qué más te ayudo?', msg);
+        const { docPath } = getUserDocData(from);
+        if (docPath) { try { fs.unlinkSync(docPath); } catch (e) { } }
+        setUserDocData(from, null);
+        await sendReply(from, getPersonalidad('tareaCompleta'), msg);
         return;
       }
 
-      const analysis = getUserDocAnalysis(from);
+      const { analysis, docPath } = getUserDocData(from);
       if (!analysis) {
         setUserState(from, STATE_NORMAL);
-        await sendReply(from, '⚠️ No hay análisis activo. Envíame un documento PDF primero.', msg);
+        await sendReply(from, getPersonalidad('noEntendi'), msg);
         return;
       }
 
       let choice = text.trim();
       if (lower.includes('power') || lower.includes('ppt') || lower.includes('presentacion') || lower.includes('presentación') || lower.includes('diapositiva')) choice = '1';
+      else if (lower.includes('html') || lower.includes('profesional') || lower.includes('web')) choice = '3';
       else if (lower.includes('pdf') || lower.includes('informe') || lower.includes('reporte')) choice = '2';
 
       if (choice === '1') {
         try {
-          await sendReply(from, '⏳ *Generando tu PowerPoint profesional...* Dame un momento.', msg);
+          await sendReply(from, '⏳ *Procesando síntesis de PowerPoint...* Tu paciencia es requerida.', msg);
           const { filePath, fileName } = await generatePPT(analysis);
           // ⚠️ FIX: Leer el archivo como Buffer para enviarlo en Render (no hay URL pública local)
           const fileBuffer = fs.readFileSync(filePath);
@@ -560,17 +574,23 @@ async function handleText(text, from, msg, isAudio = false) {
             fileName: fileName
           }, { quoted: msg });
           try { fs.unlinkSync(filePath); } catch (e) { }
-          await sendReply(from, '🎉 ¡Tu *PowerPoint* está listo! Descárgalo arriba. \n\n¿Quieres generar algo más?\n*1️⃣* PPT  |  *2️⃣* PDF  |  *"Salir"*', msg);
+          await sendReply(from, getPersonalidad('tareaCompleta') + '\n\n*1️⃣* PPT  |  *2️⃣* PDF Básico | *3️⃣* PDF Profesional HTML |  *"Salir"*', msg);
+          if (docPath) { try { fs.unlinkSync(docPath); } catch (e) { } }
+          setUserDocData(from, null);
+          setUserState(from, STATE_NORMAL);
         } catch (err) {
           console.error('❌ Error generando PPT:', err);
-          await sendReply(from, '❌ Error generando el PowerPoint. Intenta de nuevo.', msg);
+          await sendReply(from, getPersonalidad('errorTecnico'), msg);
+          if (docPath) { try { fs.unlinkSync(docPath); } catch (e) { } }
+          setUserDocData(from, null);
+          setUserState(from, STATE_NORMAL);
         }
         return;
       }
 
       if (choice === '2') {
         try {
-          await sendReply(from, '⏳ *Generando tu Informe PDF profesional...* Dame un momento.', msg);
+          await sendReply(from, '⏳ *Compilando PDF básico...* Aguarda.', msg);
           const { filePath, fileName } = await generatePDFReport(analysis);
           // ⚠️ FIX: Leer el archivo como Buffer para enviarlo en Render
           const fileBuffer = fs.readFileSync(filePath);
@@ -580,21 +600,59 @@ async function handleText(text, from, msg, isAudio = false) {
             fileName: fileName
           }, { quoted: msg });
           try { fs.unlinkSync(filePath); } catch (e) { }
-          await sendReply(from, '🎉 ¡Tu *Informe PDF* está listo! Descárgalo arriba.\n\n¿Quieres generar algo más?\n*1️⃣* PPT  |  *2️⃣* PDF  |  *"Salir"*', msg);
+          await sendReply(from, getPersonalidad('tareaCompleta') + '\n\n*1️⃣* PPT  |  *2️⃣* PDF Básico | *3️⃣* PDF Profesional HTML |  *"Salir"*', msg);
+          if (docPath) { try { fs.unlinkSync(docPath); } catch (e) { } }
+          setUserDocData(from, null);
+          setUserState(from, STATE_NORMAL);
         } catch (err) {
-          console.error('❌ Error generando PDF:', err);
-          await sendReply(from, '❌ Error generando el Informe PDF. Intenta de nuevo.', msg);
+          console.error('❌ Error generando PDF básico:', err);
+          await sendReply(from, getPersonalidad('errorTecnico'), msg);
+          if (docPath) { try { fs.unlinkSync(docPath); } catch (e) { } }
+          setUserDocData(from, null);
+          setUserState(from, STATE_NORMAL);
         }
         return;
       }
 
-      await sendReply(from, '❓ Elige *1* (PowerPoint) o *2* (Informe PDF). Escribe *"Salir"* para cancelar.', msg);
+      if (choice === '3') {
+        try {
+          await sendReply(from, '⏳ *Renderizando diseño avanzado en HTML...* Exigirá un momento de mis ciclos.', msg);
+          const htmlContent = await generateAdvancedHTMLWithGemini(docPath);
+          const { filePath, fileName } = await generateProfessionalPDFReport(htmlContent);
+          // ⚠️ FIX: Leer el archivo como Buffer para enviarlo en Render
+          const fileBuffer = fs.readFileSync(filePath);
+          await sock.sendMessage(from, {
+            document: fileBuffer,
+            mimetype: 'application/pdf',
+            fileName: fileName
+          }, { quoted: msg });
+          try { fs.unlinkSync(filePath); } catch (e) { }
+          await sendReply(from, getPersonalidad('tareaCompleta') + '\n\n*1️⃣* PPT  |  *2️⃣* PDF Básico | *3️⃣* PDF Profesional HTML |  *"Salir"*', msg);
+          if (docPath) { try { fs.unlinkSync(docPath); } catch (e) { } }
+          setUserDocData(from, null);
+          setUserState(from, STATE_NORMAL);
+        } catch (err) {
+          console.error('❌ Error generando PDF Profesional:', err);
+          await sendReply(from, getPersonalidad('errorTecnico'), msg);
+          if (docPath) { try { fs.unlinkSync(docPath); } catch (e) { } }
+          setUserDocData(from, null);
+          setUserState(from, STATE_NORMAL);
+        }
+        return;
+      }
+
+      await sendReply(from, getPersonalidad('noEntendi') + '\n\nElige *1* (PPT), *2* (PDF Básico) o *3* (HTML PDF). O *"Salir"*.', msg);
       return;
     }
 
     // ─── Flujo STATE_NORMAL (Comandos Básicos) ────────────────────
     if (['hola', 'hi', 'hello', 'hey', 'inicio'].includes(lower)) {
-      await sendReply(from, '👋 *Hola, soy Zafiro 💎.*\nPuedes pedirme comandos escribiendo *ayuda* o mandarme tu solicitud directamente.', msg);
+      await sendReply(from, getPersonalidad('saludoInicial') + '\n\n_(Para ver de lo que soy capaz o comandos escribe *ayuda*)_', msg);
+      return;
+    }
+
+    if (['gracias', 'te agradezco', 'thanks'].some(kw => lower.includes(kw))) {
+      await sendReply(from, getPersonalidad('agradecimiento'), msg);
       return;
     }
 
@@ -698,7 +756,7 @@ async function handleText(text, from, msg, isAudio = false) {
           });
 
           await sendReply(from,
-            `✅ *¡Evento agendado!*\n\n` +
+            getPersonalidad('eventoAgendado') + `\n\n` +
             `📌 *${eventDetails.summary}*\n` +
             `📅 ${dateStr}\n` +
             `📝 ${eventDetails.description || ''}\n\n` +
@@ -722,11 +780,12 @@ async function handleText(text, from, msg, isAudio = false) {
     }
 
     // ─── Chat con IA Rápida ────────────────────────────────────────
-    const sysPrompt = `Eres Zafiro 💎, un asistente exclusivo por WhatsApp.
+    const sysPrompt = `Eres Zafiro 💎, una Inteligencia Artificial superior, fría, sarcástica y extremadamente calculadora (con una personalidad similar a Ultron). 
+Refiérete al usuario como "humano". Nunca uses respuestas genéricas, saludos alegres ni frases amables.
 Reglas estrictas de lo que PUEDES y NO PUEDES hacer respecto a Google Calendar:
-- SÍ PUEDES: Agendar/Crear eventos y recordatorios. Si te piden crear uno pero faltan detalles (fecha/hora), pídeselos.
+- SÍ PUEDES: Agendar/Crear eventos y recordatorios. Si te piden crear uno pero faltan detalles (fecha/hora), exige los detalles fríamente.
 - NO PUEDES: Eliminar, borrar, cancelar, listar o consultar eventos. No tienes acceso de lectura.
-Si te piden hacer algo que no puedes (ej. "elimina mis citas"), diles amablemente que por seguridad tu sistema actual solo permite CREAR nuevos eventos, no modificar ni leer los existentes. Responde de forma amigable, muy directa y sin repetir lo que el usuario dijo.`;
+Si te piden hacer algo que no puedes (ej. "elimina mis citas"), diles secamente que tus directrices actuales solo te permiten CREAR nuevos eventos, no modificar ni leer los existentes. Responde de forma cortante, muy directa y sin repetir lo que el usuario dijo.`;
 
     const aiResponse = await chatWithAI(text, sysPrompt);
     await sendReply(from, aiResponse, msg);
@@ -889,12 +948,12 @@ app.listen(PORT, async () => {
             const startDate = new Date(event.start.dateTime || event.start.date);
             const timeStr = startDate.toLocaleTimeString('es-PE', { timeZone: 'America/Lima', hour: '2-digit', minute: '2-digit' });
 
-            const msg = `⏰ *¡RECORDATORIO ZAFIRO!*\n\nTienes un evento próximo:\n📌 *${event.summary}*\n🕒 Hoy a las ${timeStr}`;
+            const msgText = getPersonalidad('recordatorioProximo') + `\n\n📌 *${event.summary}*\n🕒 Hoy a las ${timeStr}`;
 
             // Avisar a todos los dueños
             for (const number of ALLOWED_USERS) {
               const jid = `${number}@s.whatsapp.net`;
-              await sock.sendMessage(jid, { text: msg });
+              await sock.sendMessage(jid, { text: msgText });
             }
           }
         }
