@@ -1,0 +1,57 @@
+====================================================================
+               ZAFIRO V2 - ASISTENTE DE IA PARA WHATSAPP
+====================================================================
+Desarrollador Original / Owner: DavidHDev / Marck32532
+Arquitectura: Node.js (Zafiro) + Python (NotebookLM API)
+Despliegue: Render (Docker Container)
+====================================================================
+
+1. DESCRIPCIÓN GENERAL
+Zafiro es un orquestador inteligente conectado a WhatsApp y administrado 
+por múltiples inteligencias artificiales gratuitas (Groq, Gemini, NotebookLM).
+Su función es actuar como un asistente personal 24/7 capaz de gestionar agendas,
+entender audios, interpretar imágenes, mantener memoria en sus conversaciones
+y generar infografías/reportes desde documentos PDF.
+
+2. MÓDULOS Y CAPACIDADES ACTIVAS
+✅ [MÓDULO DE AGENDA - GOOGLE CALENDAR]
+- Escucha notas de voz y extrae intenciones.
+- Si detecta un evento (Ej: "Tengo reunión mañana a las 5pm en Starbucks"), Zafiro lo agenda automáticamente en tu Google Calendar y te responde con el enlace al evento.
+
+✅ [MÓDULO SÚPER INTELIGENTE - GEMINI 1.5 PRO]
+- Activación: Escribe o manda audio diciendo "Activa el modo súper inteligente".
+- Desactivación: "Salir de este modo".
+- Capacidades: En este modo, Zafiro se comporta como ChatGPT. Recuerda toda la charla (Historial en RAM) y responde a preguntas complejas sin intentar agendar nada.
+- Soporte visual: Si envías una FOTO en este modo, Zafiro usará Gemini Vision para leerla y platicar contigo sobre ella.
+
+✅ [MÓDULO DE DOCUMENTOS - NOTEBOOKLM CLOUD]
+- Envía un PDF/TXT por WhatsApp.
+- Zafiro lo inyectará mágicamente en tu cuenta de Google NotebookLM usando una sesión privada (Cookie).
+- Te presentará un menú (1, 2, 3) para que elijas:
+  1. Infografía Visual (PNG)
+  2. Reporte Ejecutivo (PDF/Markdown)
+  3. Podcast/Audio Resumen (MP3)
+- Zafiro te envía el archivo descargado directamente a WhatsApp.
+
+3. OPTIMIZACIÓN INCORPORADA Y COSTO CERO
+- Rotación de API Keys (Pool de Llaves): Para no agotar la capa gratuita de Gemini, Zafiro usa un sistema "Round Robin". Alterna en orden 7 llaves distintas para cada pregunta que le haces. Así evitas baneos.
+- Garbage Collector: Cada audio, foto y documento temporal se borra del Servidor (Render) a los 3 segundos de analizarse, así nunca te quedarás sin disco duro.
+
+4. REQUISITOS PARA CORRER EN RENDER (NUBE)
+Cuando despliegues este repositorio en Render (Web Service -> Docker), 
+asegúrate de ir a 'Environment Variables' y poner lo siguiente:
+
+- GROQ_API_KEY = (Tu llave de Groq para audios rápidos)
+- GEMINI_API_KEYS = (Tus 7 llaves separadas por comas, sin espacios)
+- NOTEBOOKLM_COOKIES = (El ticket __Secure-1PSID largo que sacas de Chrome presionando F12 > Network en la web de NotebookLM)
+- RENDER_URL = (El link web que te asigna Render, ej: https://bot-mio.onrender.com)
+- WHATSAPP_SESSION = (Solo si instalas el bot y usas el comando oculto para exportar sesión en base64)
+
+MANTENIMIENTO:
+El 99% del tiempo Zafiro funcionará sola. Solo si recibes un mensaje
+en WhatsApp que diga que "Falló la conexión de NotebookLM", significa
+que la Cookie expiró (suele durar meses). En ese caso, obtén un nuevo ticket 
+de Chrome y pégalo en Render.
+
+====================================================================
+¡HECHO PARA FUNCIONAR PARA SIEMPRE! 💎
