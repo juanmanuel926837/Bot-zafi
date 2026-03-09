@@ -99,6 +99,7 @@ app.add_middleware(
 
 # Serve static files
 static_dir = Path(__file__).parent / "static"
+static_dir.mkdir(parents=True, exist_ok=True) # <-- PARCHE: Crear si no existe en la nube
 app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
 
 
