@@ -7,8 +7,10 @@ dotenv.config();
 // Ya no se inicializa globalmente con una sola llave
 // const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
 
+let currentKeyIndex = 0;
+
 /**
- * Obtiene una instancia de Gemini rotando aleatoriamente entre las llaves provistas
+ * Obtiene una instancia de Gemini rotando de forma secuencial entre las llaves provistas
  */
 function getGenAI() {
     const keysStrings = process.env.GEMINI_API_KEYS || process.env.GEMINI_API_KEY;
@@ -19,11 +21,13 @@ function getGenAI() {
     // Convertir de string a array separando por comas y limpiando espacios
     const keys = keysStrings.split(',').map(k => k.trim()).filter(k => k.length > 0);
 
-    // Balanceo simple: elegir una llave aleatoria para esta petición
-    const selectedKey = keys[Math.floor(Math.random() * keys.length)];
+    // Balanceo secuencial: elegir la llave actual según el contador
+    const selectedKey = keys[currentKeyIndex];
 
     if (keys.length > 1) {
-        console.log(`[Gemini] Usando API Key de un pool de ${keys.length} llaves.`);
+        console.log(`[Gemini] Usando API Key #${currentKeyIndex + 1} de un pool de ${keys.length} llaves.`);
+        // Avanzar el índice; si llega al final, vuelve a 0 (Round Robin)
+        currentKeyIndex = (currentKeyIndex + 1) % keys.length;
     }
 
     return new GoogleGenerativeAI(selectedKey);
