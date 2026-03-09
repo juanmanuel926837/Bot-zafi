@@ -1,11 +1,12 @@
 # Usar una imagen base ligera de Node.js
 FROM node:20-slim
 
-# Instalar Python 3 y pip
+# Instalar Python 3, pip y FFmpeg (vital para procesar audios de WhatsApp)
 RUN apt-get update && apt-get install -y \
     python3 \
     python3-pip \
     python3-venv \
+    ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 
 # Crear directorio de app
