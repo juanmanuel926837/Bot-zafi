@@ -45,3 +45,48 @@ export async function createEvent(eventDetails) {
         throw error;
     }
 }
+
+// ─── SISTEMA DE RECORDATORIOS ACTIVOS ───────────────────────────────
+// Memoria en RAM para no notificar 2 veces el mismo evento
+const notifiedEventIds = new Set();
+
+export async function checkAndNotifyUpcomingEvents() {
+    try {
+        console.log('⏳ Revisando eventos próximos en Google Calendar...');
+
+        // Calcular la ventana de tiempo (ahora hasta dentro de 1 hora)
+        const now = new Date();
+        const oneHourLater = new Date(now.getTime() + 60 * 60 * 1000);
+
+        const response = await calendar.events.list({
+            calendarId: process.env.GOOGLE_CALENDAR_ID || 'primary',
+            timeMin: now.toISOString(),
+            timeMax: oneHourLater.toISOString(),
+            maxResults: 10,
+            singleEvents: true,
+            orderBy: 'startTime',
+        });
+
+        const events = response.data.items || [];
+        const eventsToNotify = [];
+
+        for (const event of events) {
+            if (!notifiedEventIds.has(event.id)) {
+                // Registrar para no volver a avisar
+                notifiedEventIds.add(event.id);
+                eventsToNotify.push(event);
+            }
+        }
+
+        // Limpiar memoria de eventos antiguos ocasionalmente (si el Set crece mucho > 500)
+        if (notifiedEventIds.size > 500) {
+            notifiedEventIds.clear();
+        }
+
+        return eventsToNotify;
+
+    } catch (error) {
+        console.error('❌ Error leyendo Google Calendar:', error.message);
+        return [];
+    }
+}

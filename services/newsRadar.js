@@ -66,7 +66,7 @@ async function getAllAINews() {
 // ─── Generar resumen elegante con Gemini ────────────────────────────────────
 async function summarizeNewsWithGemini(newsItems) {
     const client = getGeminiClient();
-    const model = client.getGenerativeModel({ model: 'gemini-2.0-flash' });
+    const model = client.getGenerativeModel({ model: 'gemini-1.5-flash' });
 
     const newsList = newsItems.map((n, i) =>
         `${i + 1}. ${n.title} (${n.source || 'Google News'})`

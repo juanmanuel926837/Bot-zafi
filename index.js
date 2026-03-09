@@ -630,15 +630,16 @@ async function handleText(text, from, msg, isAudio = false) {
         '2️⃣ *Chatear con IA:*\n' +
         '   💬 Escribe cualquier pregunta\n\n' +
         '3️⃣ *Agendar por texto:*\n' +
-        '   📝 *agendar* Reunión mañana 3pm',
+        '   📝 *agendar* Reunión mañana 3pm\n\n' +
+        '4️⃣ *Noticias IA (Radar):*\n' +
+        '   📰 Escribe *!radar* para un resumen',
         msg
       );
       return;
     }
 
-    // ─── Radar de Noticias IA (Comando Manual) ────────────────────────
-    if (lower.includes('noticias ia') || lower.includes('noticias de ia') || lower.includes('radar ia') || lower.includes('herramientas ia')) {
-      await sendReply(from, '📡 *Radar IA activado...* Buscando últimas noticias de Inteligencia Artificial. Dame un momento 🔎', msg);
+    if (lower === '!radar' || lower === 'noticias') {
+      await sendReply(from, '📡 _Buscando las noticias más frescas del mundo IA..._', msg);
       try {
         const digest = await getAINewsDigest();
         await sendReply(from, digest, msg);
