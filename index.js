@@ -671,21 +671,22 @@ async function handleText(text, from, msg, isAudio = false) {
 
     // ¿Intentamos agendar un evento?
     // Si es audio, SIEMPRE lo evaluamos porque el usuario habla naturalmente.
-    // Si es texto, solo si empieza con "agendar ...".
+    // Si es texto, buscamos palabras clave.
     let isEventIntent = false;
-    let textToAnalyze = text;
 
     if (isAudio) {
       isEventIntent = true;
-    } else if (lower.startsWith('agendar ') || lower.startsWith('agenda ')) {
-      isEventIntent = true;
-      textToAnalyze = text.replace(/^(agendar|agenda)\s+/i, '');
+    } else {
+      const eventKeywords = ['agend', 'cita', 'reunion', 'reunión', 'evento', 'recorda', 'recuerda', 'programa'];
+      if (eventKeywords.some(kw => lower.includes(kw))) {
+        isEventIntent = true;
+      }
     }
 
     if (isEventIntent) {
-      if (!isAudio) await sendReply(from, '🧠 _Analizando tu evento..._', msg);
+      if (!isAudio && lower.length > 5) await sendReply(from, '🧠 _Analizando tu petición..._', msg);
 
-      const eventDetails = await analyzeText(textToAnalyze);
+      const eventDetails = await analyzeText(text);
 
       // Si Groq determina que efectivamente ES un evento
       if (eventDetails.is_event !== false && !eventDetails.error) {
@@ -722,7 +723,13 @@ async function handleText(text, from, msg, isAudio = false) {
     }
 
     // ─── Chat con IA Rápida ────────────────────────────────────────
-    const aiResponse = await chatWithAI(text);
+    const sysPrompt = `Eres Zafiro 💎, un asistente exclusivo por WhatsApp.
+Reglas estrictas de lo que PUEDES y NO PUEDES hacer respecto a Google Calendar:
+- SÍ PUEDES: Agendar/Crear eventos y recordatorios. Si te piden crear uno pero faltan detalles (fecha/hora), pídeselos.
+- NO PUEDES: Eliminar, borrar, cancelar, listar o consultar eventos. No tienes acceso de lectura.
+Si te piden hacer algo que no puedes (ej. "elimina mis citas"), diles amablemente que por seguridad tu sistema actual solo permite CREAR nuevos eventos, no modificar ni leer los existentes. Responde de forma amigable, muy directa y sin repetir lo que el usuario dijo.`;
+
+    const aiResponse = await chatWithAI(text, sysPrompt);
     await sendReply(from, aiResponse, msg);
 
   } catch (error) {
