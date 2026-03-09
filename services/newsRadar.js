@@ -23,7 +23,7 @@ const RSS_FEEDS = [
     // Inglés: New AI tools (captura noticias antes de ser traducidas)
     'https://news.google.com/rss/search?q=new+AI+tool+launch+2025&hl=en-US&gl=US&ceid=US:en',
     // Google AI específico
-    'https://news.google.com/rss/search?q=Google+AI+Gemini+NotebookLM+launch&hl=es-419&gl=US&ceid=US:es-419',
+    'https://news.google.com/rss/search?q=Google+AI+Gemini+launch&hl=es-419&gl=US&ceid=US:es-419',
 ];
 
 // ─── Fetch y parseo de un feed RSS ──────────────────────────────────────────
