@@ -55,9 +55,9 @@ export async function analyzeImageWithGemini(imagePath, mimeType = "image/jpeg")
             throw new Error("GEMINI_API_KEY no configurada. Añádela en tu archivo .env");
         }
 
-        // Usamos el modelo rápido y multimodal: gemini-1.5-flash obteniendo el cliente con una llave aleatoria
+        // Modelo multimodal actualizado a gemini-2.0-flash
         const client = getGenAI();
-        const model = client.getGenerativeModel({ model: "gemini-1.5-flash" });
+        const model = client.getGenerativeModel({ model: "gemini-2.0-flash" });
 
         const prompt = `Analiza esta imagen y extrae TODO el texto útil que encuentres referente a citas, eventos, invitaciones o reuniones (lugares, fechas, horas, nombres). 
     Si la imagen es solo un afiche o póster, redáctalo de manera que pueda entenderlo un modelo de Inteligencia artificial encargado de crear un evento de Google Calendar. 
@@ -85,7 +85,7 @@ export async function chatWithGemini(prompt, history = []) {
     try {
         const client = getGenAI();
         const model = client.getGenerativeModel({
-            model: "gemini-1.5-pro",
+            model: "gemini-2.0-flash",
             systemInstruction: "MODO EXPERTO: Eres Zafiro, un asistente de IA altamente avanzado y experto. Responde conversacionalmente, con precisión y de forma brillante. Usa emojis esporádicamente para dar vida a la charla."
         });
 
@@ -139,7 +139,7 @@ export async function analyzePDFWithGemini(pdfPath) {
 
         // 2. Enviar el texto a Gemini como prompt normal (máx. 100k chars para no exceder límite)
         const client = getGenAI();
-        const model = client.getGenerativeModel({ model: "gemini-1.5-flash" });
+        const model = client.getGenerativeModel({ model: "gemini-2.0-flash" });
         const textToSend = pdfText.substring(0, 100000);
 
         const prompt = `Eres un analista profesional. Analiza el siguiente texto extraído de un documento PDF y devuelve tu análisis en formato JSON ESTRICTO con esta estructura exacta:
