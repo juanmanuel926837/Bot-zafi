@@ -510,11 +510,20 @@ async function handleText(text, from, msg, isAudio = false) {
 
     // ─── Ruteo según el Estado Actual ─────────────────────────────
     if (currentState === STATE_GEMINI) {
-      if (lower.includes('guardar en drive') || lower.includes('subir a drive') || lower.includes('subir al drive')) {
+      if (lower.includes('guardar en drive') || lower.includes('subir a drive') || lower.includes('subir al drive') || lower.includes('drive')) {
           if (userSessions[from].imagePath) {
               try {
-                  await sendReply(from, '⏳ *Transfiriendo imagen a Google Drive...*', msg);
-                  const driveResponse = await uploadFileToDrive(userSessions[from].imagePath, userSessions[from].imageMime, userSessions[from].imageName);
+                  // Intentar extraer el nombre de la carpeta (ej. "en la carpeta recibos")
+                  let subFolderName = null;
+                  const folderMatch = lower.match(/(?:en la carpeta|carpeta|directorio)\s+([a-zA-Z0-9_\-\s]+)/i);
+                  if (folderMatch && folderMatch[1]) {
+                      subFolderName = folderMatch[1].trim();
+                      await sendReply(from, `⏳ *Transfiriendo imagen a Google Drive (Carpeta: ${subFolderName})...*`, msg);
+                  } else {
+                      await sendReply(from, '⏳ *Transfiriendo imagen a la carpeta principal de Google Drive...*', msg);
+                  }
+
+                  const driveResponse = await uploadFileToDrive(userSessions[from].imagePath, userSessions[from].imageMime, userSessions[from].imageName, subFolderName);
                   await sendReply(from, `✅ *¡Imagen respaldada con éxito!*\n\n🔗 ${driveResponse.webViewLink}`, msg);
               } catch (e) {
                   const errMsg = e.response?.data?.error?.message || e.message || 'Error desconocido';
@@ -641,13 +650,22 @@ async function handleText(text, from, msg, isAudio = false) {
         return;
       }
 
-      if (choice === '4') {
+      if (choice === '4' || lower.includes('drive') || lower.includes('guardar') || lower.includes('nube')) {
         try {
-          await sendReply(from, '☁️ *Cargando documento en Google Drive...*', msg);
+          // Intentar extraer el nombre de la carpeta (ej. "4 en la carpeta recibos")
+          let subFolderName = null;
+          const folderMatch = lower.match(/(?:en la carpeta|carpeta|directorio)\s+([a-zA-Z0-9_\-\s]+)/i);
+          if (folderMatch && folderMatch[1]) {
+              subFolderName = folderMatch[1].trim();
+              await sendReply(from, `☁️ *Cargando documento en Google Drive (Carpeta: ${subFolderName})...*`, msg);
+          } else {
+              await sendReply(from, '☁️ *Cargando documento en la raíz de Google Drive...*', msg);
+          }
+
           const mime = userSessions[from].docMime || 'application/pdf';
           const name = userSessions[from].docRawName || `Documento_Zafiro_${Date.now()}`;
           
-          const driveResponse = await uploadFileToDrive(docPath, mime, name);
+          const driveResponse = await uploadFileToDrive(docPath, mime, name, subFolderName);
           await sendReply(from, 
              getPersonalidad('tareaCompleta') + `\n\n✅ *Archivo guardado exitosamente.*\n🔗 *Enlace:* ${driveResponse.webViewLink}`, 
              msg
