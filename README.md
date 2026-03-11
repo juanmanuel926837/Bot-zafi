@@ -1,6 +1,6 @@
 # 💎 Zafiro AI - Asistente Personal por WhatsApp
 
-Zafiro es un asistente virtual avanzado construido para WhatsApp, operando 24/7 sin depender de la API oficial (gracias a Baileys). Integra múltiples inteligencias artificiales (Gemini 2.5, Llama 3.3, Groq Whisper) para agendar citas, leer imágenes, analizar y crear documentos, y enviar boletines de noticias de forma totalmente automatizada. 
+Zafiro es un asistente virtual avanzado construido para WhatsApp, operando 24/7 sin depender de la API oficial (gracias a Baileys). Integra múltiples inteligencias artificiales (Gemini 2.5, Llama 3.3, Groq Whisper) para agendar citas, leer imágenes, analizar y crear documentos, gestionar contactos en Google Sheets, subir archivos a Google Drive, reenviar multimedia, y enviar boletines de noticias de forma totalmente automatizada.
 
 Este proyecto está diseñado para funcionar en la capa gratuita (Free Tier) de servicios Cloud como Render, Groq y Google AI Studio.
 
@@ -54,7 +54,10 @@ El bot está estructurado en módulos bajo la carpeta `/services` para separar l
 
 ### Sistemas de Robustez Incorporados
 * **Gemini Fallback Wrapper:** Si una API Key de Google excede su límite gratuito (Error 429), el bot rota automáticamente a otra llave dentro del archivo `.env` o busca un modelo con menos carga, garantizando siempre una respuesta.
-* **Cleanup Garante (`finally`):** Todo archivo temporal (.ogg, .jpg, .pdf) generado para ser analizado es borrado de la carpeta `/tmp` infaliblemente con bloques `try...finally`, previniendo fugas de memoria en entornos Cloud como Render.
+* **Cleanup Garante (Dead Man's Switch):** Todo archivo temporal (.ogg, .jpg, .pdf) generado para ser analizado tiene un temporizador de auto-eliminación de 2 minutos. Si el usuario no responde en ese lapso, el bot purga automáticamente los archivos y reinicia el estado a `NORMAL`, previniendo fugas de memoria en entornos Cloud como Render.
+* **Google Sheets Auto-Reparación:** Si el archivo Excel de contactos existe pero las pestañas tienen nombres incorrectos (por ejemplo, `Hoja 1` en vez de `Contactos`), el sistema las detecta y renombra automáticamente antes de operar.
+* **NLP con Normalización de Acentos:** Las palabras clave para detectar intenciones (agendar, enviar, reenviar) se normalizan eliminando acentos antes de la comparación, para que `"envíale"` coincida con `"envi"` y `"reunión"` con `"reunion"`.
+* **Extracción Inteligente de Nombres de Carpeta:** El regex para extraer nombres de subcarpetas en Drive reconoce y descarta palabras de relleno como `"llamada"`, `"llamado"` — así `"carpeta llamada basura"` se interpreta como subcarpeta `"basura"`, no como `"llamada basura"`.
 
 ---
 
@@ -87,7 +90,7 @@ Zafiro usa tu carpeta de Drive para auto-generar un archivo Excel maestro llamad
 * **Enviar Mensajes:** Pídele a Zafiro que envíe un mensaje a alguien de tu base de datos: *"Escríbele a Chaveli y dile que su documento está listo"*. Zafiro buscará en tu Sheets, armará el destino y despachará texto firmado a su nombre automáticamente.
 * **Reenvío de Multimedia (Forwarding):** Manda cualquier Foto, Documento o Nota de Voz a Zafiro. Luego, en los siguientes 2 minutos envíale un comando: *"Pásale este audio a Mark"*. Zafiro enviará el peso completo del multimedia al destino.
 * **Auto-registro Drive:** Todo archivo o imagen que pidas subir a Google Drive dejará su link permanentemente registrado en la segunda pestaña *"Archivos Subidos"* de tu Excel.
-* **Guardar en Subcarpetas (Drive):** Puedes decirle a Zafiro: *"Guardar en Drive en la carpeta Fotos de Viaje"*. Zafiro buscará si existe esa carpeta dentro del directorio raíz, y si no, la creará dinámicamente.
+* **Guardar en Subcarpetas (Drive):** Puedes decirle a Zafiro: *"Guardar en Drive en la carpeta Fotos de Viaje"* o simplemente *"drive llamada Fotos de Viaje"*. Zafiro buscará si existe esa carpeta dentro del directorio raíz, y si no, la creará dinámicamente. El nombre se extrae de forma inteligente descartando palabras como "llamada" o "llamado".
 
 ### 6. Chat Avanzado y Comandos Especiales
 * **Temporizador de Hombre Muerto (Auto-Limpieza):** Por seguridad e integridad del servidor, todo archivo y sesión iniciada tiene un *Dead Man's Switch* de 2 minutos (120 segundos). Si envías una foto o documento y no hablas en ese lapso, el sistema purgará su propia memoria RAM y borrará tu archivo del disco duro para que no existan cuellos de botella ni fugas de datos.
