@@ -524,6 +524,11 @@ async function handleText(text, from, msg, isAudio = false) {
                   }
 
                   const driveResponse = await uploadFileToDrive(userSessions[from].imagePath, userSessions[from].imageMime, userSessions[from].imageName, subFolderName);
+                  
+                  // Registrar en Hoja "Archivos Subidos"
+                  const { logUploadedFile } = await import('./services/sheets.js');
+                  await logUploadedFile(userSessions[from].imageName, driveResponse.webViewLink);
+
                   await sendReply(from, `✅ *¡Imagen respaldada con éxito!*\n\n🔗 ${driveResponse.webViewLink}`, msg);
               } catch (e) {
                   const errMsg = e.response?.data?.error?.message || e.message || 'Error desconocido';
@@ -666,6 +671,11 @@ async function handleText(text, from, msg, isAudio = false) {
           const name = userSessions[from].docRawName || `Documento_Zafiro_${Date.now()}`;
           
           const driveResponse = await uploadFileToDrive(docPath, mime, name, subFolderName);
+          
+          // Registrar en Hoja "Archivos Subidos"
+          const { logUploadedFile } = await import('./services/sheets.js');
+          await logUploadedFile(name, driveResponse.webViewLink);
+
           await sendReply(from, 
              getPersonalidad('tareaCompleta') + `\n\n✅ *Archivo guardado exitosamente.*\n🔗 *Enlace:* ${driveResponse.webViewLink}`, 
              msg
@@ -784,7 +794,7 @@ async function handleText(text, from, msg, isAudio = false) {
     if (isAudio) {
       isEventIntent = true;
     } else {
-      const eventKeywords = ['agend', 'cita', 'reunion', 'reunión', 'evento', 'recorda', 'recuerda', 'programa'];
+      const eventKeywords = ['agend', 'cita', 'reunion', 'reunión', 'evento', 'recorda', 'recuerda', 'programa', 'contact', 'agrega', 'guardar numero', 'manda', 'envi', 'mensaje a', 'escribe a'];
       if (eventKeywords.some(kw => lower.includes(kw))) {
         isEventIntent = true;
       }
@@ -793,32 +803,30 @@ async function handleText(text, from, msg, isAudio = false) {
     if (isEventIntent) {
       if (!isAudio && lower.length > 5) await sendReply(from, '🧠 _Analizando tu petición..._', msg);
 
-      const eventDetails = await analyzeText(text);
+      const intentDetails = await analyzeText(text);
 
-      // Si Groq determina que efectivamente ES un evento
-      if (eventDetails.is_event !== false && !eventDetails.error) {
+      // --- ESCENARIO 1: AGENDAR EVENTO ---
+      if (intentDetails.intent === 'calendar_event') {
         try {
-          const eventLink = await createEvent(eventDetails);
-          const dateStr = new Date(eventDetails.start).toLocaleString('es-ES', {
+          const eventLink = await createEvent(intentDetails);
+          const dateStr = new Date(intentDetails.start).toLocaleString('es-ES', {
             timeZone: 'America/Lima',
             weekday: 'long', year: 'numeric', month: 'long',
             day: 'numeric', hour: '2-digit', minute: '2-digit',
           });
 
           const confirmationText = getPersonalidad('eventoAgendado') + `\n\n` +
-            `📌 *${eventDetails.summary}*\n` +
+            `📌 *${intentDetails.summary}*\n` +
             `📅 ${dateStr}\n` +
-            `📝 ${eventDetails.description || ''}\n\n` +
+            `📝 ${intentDetails.description || ''}\n\n` +
             `🔗 ${eventLink}`;
 
           await sendReply(from, confirmationText, msg);
-
-
           return;
         } catch (calendarError) {
           const errMsg = calendarError.response?.data?.error?.message || calendarError.message || 'Error desconocido';
           if (errMsg.includes('invalid_grant') || errMsg.includes('Token') || errMsg.includes('token')) {
-            await sendReply(from, '⚠️ El acceso a Google Calendar expiró.\nEl admin debe iniciar sesión de nuevo.', msg);
+            await sendReply(from, '⚠️ El acceso a Google Calendar expiró.\nEl admin debe iniciar sesión de nuevo con !token.', msg);
           } else {
             await sendReply(from, `❌ Error al agendar: ${errMsg}`, msg);
           }
@@ -826,8 +834,69 @@ async function handleText(text, from, msg, isAudio = false) {
         }
       }
 
-      // Si la IA detecta que el audio/texto NO era un evento (ej. "hola qué tal"), 
-      // dejamos que caiga al Chat de Groq normal abajo.
+      // --- ESCENARIO 2: AGREGAR CONTACTO ---
+      if (intentDetails.intent === 'add_contact') {
+         try {
+             const name = intentDetails.contactName || 'Desconocido';
+             const number = intentDetails.contactNumber || 'Sin número';
+             await sendReply(from, `⏳ *Guardando nuevo aliado en la base de datos...*\n🧑 Nombre: ${name}\n📱 Número: ${number}`, msg);
+             
+             const { addContact } = await import('./services/sheets.js');
+             await addContact(name, number);
+
+             await sendReply(from, `✅ *¡Listo!*\n"${name}" ha sido sellado en tu hoja de Google Sheets.`, msg);
+         } catch (e) {
+             const errMsg = e.response?.data?.error?.message || e.message;
+             if (errMsg.includes('Token') || errMsg.includes('token') || errMsg.includes('insufficient')) {
+                 await sendReply(from, '⚠️ *Permiso Denegado:*\nNecesito autorización de Google Sheets. Actívala usando el comando `!token` y aceptando los permisos de cálculo.', msg);
+             } else {
+                 await sendReply(from, `❌ Falla crítica en mi memoria externa (Sheets): ${errMsg}`, msg);
+             }
+         }
+         return;
+      }
+
+      // --- ESCENARIO 3: ENVIAR MENSAJE A CONTACTO ---
+      if (intentDetails.intent === 'send_message_to_contact') {
+          try {
+              const targetName = intentDetails.contactName;
+              const textToSend = intentDetails.messageToSend;
+              
+              if (!targetName || !textToSend) throw new Error("Faltan datos en la extracción de la IA.");
+
+              await sendReply(from, `🔍 Buscando a "${targetName}" en la base de datos...`, msg);
+              
+              const { getContactNumber } = await import('./services/sheets.js');
+              let targetNumber = await getContactNumber(targetName);
+
+              if (!targetNumber) {
+                  await sendReply(from, `🚫 *Objetivo no localizado.*\nNo pude encontrar a nadie llamado "${targetName}" en tu Google Sheets.`, msg);
+                  return;
+              }
+
+              // Normalizar el número para WhatsApp JID
+              targetNumber = targetNumber.replace(/[^0-9]/g, '');
+              const targetJid = `${targetNumber}@s.whatsapp.net`;
+
+              await sendReply(from, `⏳ Enlazando con el sub-proceso de transmisión hacia ${targetNumber}...`, msg);
+              
+              // Enviar el mensaje al objetivo
+              await sock.sendMessage(targetJid, { text: `*(Mensaje dictado vía Zafiro)*\n\n${textToSend}` });
+              
+              await sendReply(from, `✅ *¡Mensaje entregado con éxito a ${targetName}!*`, msg);
+
+          } catch (e) {
+             const errMsg = e.response?.data?.error?.message || e.message;
+             if (errMsg.includes('Token') || errMsg.includes('token') || errMsg.includes('insufficient')) {
+                 await sendReply(from, '⚠️ *Permiso Denegado:*\nNecesito autorización de Google Sheets. Actívala usando el comando `!token`.', msg);
+             } else {
+                 await sendReply(from, `❌ Falla deteniendo transmisión: ${errMsg}`, msg);
+             }
+          }
+          return;
+      }
+      
+      // Si el intent es "none" pasará abajo al chat libre.
     }
 
     // ─── Chat con IA Rápida ────────────────────────────────────────

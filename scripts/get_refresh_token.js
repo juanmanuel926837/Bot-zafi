@@ -13,14 +13,15 @@ const oauth2Client = new google.auth.OAuth2(
     'http://localhost:3000/oauth2callback'
 );
 
-const scopes = [
+const SCOPES = [
     'https://www.googleapis.com/auth/calendar.events',
     'https://www.googleapis.com/auth/drive.file',
+    'https://www.googleapis.com/auth/spreadsheets'
 ];
 
 const authorizationUrl = oauth2Client.generateAuthUrl({
     access_type: 'offline', // Crucial for receiving a refresh token
-    scope: scopes,
+    scope: SCOPES,
     prompt: 'consent' // Force consent to ensure refresh token is returned
 });
 

@@ -83,24 +83,43 @@ export async function analyzeText(text) {
                 {
                     role: 'system',
                     content: `Fecha/Hora actual: ${dateString}.
-Analiza el mensaje del usuario y determina si su intención principal es AGENDAR, programar, crear o organizar un evento/cita/reunión.
-Si el usuario NO está pidiendo agendar una cita (ej. solo está saludando o haciendo una pregunta), responde EXACTAMENTE con este JSON:
-{
-  "is_event": false
-}
+Analiza el mensaje del usuario y determina su intención principal. Devuelve tu respuesta EXACTAMENTE en este formato JSON, eligiendo uno de los 4 escenarios:
 
-Si su intención SÍ es agendar un evento, extrae los detalles y responde con este JSON:
+Escenario 1: Agendar Evento
+Si el usuario quiere crear/agendar una cita/reunión.
 {
-  "is_event": true,
-  "summary": "Título corto en español",
-  "description": "Texto original",
+  "intent": "calendar_event",
+  "summary": "Título en español",
+  "description": "Texto",
   "start": "fecha ISO8601",
   "end": "fecha ISO8601",
-  "requires_meet": false
+  "requires_meet": false // true solo si pide virtual/meet explícitamente
 }
-- "requires_meet" debe ser true SOLO si el usuario pide explícitamente "una reunión virtual", "un meet", "videollamada", "enlace" o similar.
-- Convierte fechas relativas (mañana, el viernes, etc.) a ISO8601.
-- Duración predeterminada: 1 hora.
+
+Escenario 2: Agregar Contacto
+Si el usuario pide guardar/agregar un número o contacto nuevo.
+{
+  "intent": "add_contact",
+  "contactName": "Nombre de la persona",
+  "contactNumber": "Número de teléfono"
+}
+
+Escenario 3: Enviar Mensaje a Contacto
+Si el usuario pide mandar un mensaje a alguien que ya debería estar guardado.
+{
+  "intent": "send_message_to_contact",
+  "contactName": "Nombre de la persona destintaria",
+  "messageToSend": "Contenido del mensaje a enviar"
+}
+
+Escenario 4: Ninguna de las anteriores / Conversación General
+{
+  "intent": "none"
+}
+
+Reglas:
+- Fechas relativas (mañana, viernes) a ISO8601. Duración evento: 1 hora.
+- Número de teléfono: déjalo exactamente como lo dictan (ej: +51...).
 - Responde SOLO con JSON válido.`
                 },
                 { role: 'user', content: text }
