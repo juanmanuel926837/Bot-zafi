@@ -86,7 +86,7 @@ async function getOrCreateContactsSheet() {
         // 5. Añadir cabeceras a "Archivos Subidos"
         await sheets.spreadsheets.values.update({
             spreadsheetId: spreadsheetId,
-            range: "Archivos Subidos!A1:C1", 
+            range: "'Archivos Subidos'!A1:C1", 
             valueInputOption: 'USER_ENTERED',
             requestBody: {
                 values: [['Nombre del Archivo', 'Enlace Google Drive', 'Fecha de Subida']]
@@ -188,7 +188,7 @@ export async function logUploadedFile(fileName, driveLink) {
 
         await sheets.spreadsheets.values.append({
             spreadsheetId: spreadsheetId,
-            range: "Archivos Subidos!A:C", // Busca la última fila vacía
+            range: "'Archivos Subidos'!A:C", // Busca la última fila vacía
             valueInputOption: 'USER_ENTERED',
             insertDataOption: 'INSERT_ROWS',
             requestBody: {

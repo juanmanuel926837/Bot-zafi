@@ -1061,6 +1061,7 @@ async function handleText(text, from, msg, isAudio = false) {
              }
          }
          return; // ← Siempre salir aquí, éxito o error
+      }
 
       // --- ESCENARIO 3: ENVIAR MENSAJE A CONTACTO ---
       if (intentDetails.intent === 'send_message_to_contact') {
@@ -1109,7 +1110,6 @@ async function handleText(text, from, msg, isAudio = false) {
       }
 
       // Si el intent es "none" pasará abajo al chat libre.
-    }
     }
 
     // ─── Chat con IA Rápida ────────────────────────────────────────
