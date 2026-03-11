@@ -84,15 +84,18 @@ Si envías cualquier mensaje desde tu número, puedes dictar estas órdenes en c
 ### 5. Base de Datos y Envío de Mensajes (Google Sheets)
 Zafiro usa tu carpeta de Drive para auto-generar un archivo Excel maestro llamado **Contactos Zafiro**. En él mantiene el registro de tus aliados y los documentos respaldados.
 * **Agregar Contactos:** Envía un mensaje como *"Guarda este contacto: Chaveli con número +51999888777"*. Zafiro extraerá los datos y los dejará en tu hoja "Contactos". (Si no proporcionas código de país, asigna +51 por defecto).
-* **Enviar Mensajes:** Pídele a Zafiro que envíe un mensaje a alguien de tu base de datos: *"Escríbele a Chaveli y dile que su documento está listo"*. Zafiro buscará en tu Sheets, armará el destino y enviará el texto automáticamente.
-* **Auto-registro:** Todo archivo o imagen que pidas subir a Google Drive dejará su link permanentemente registrado en la segunda pestaña *"Archivos Subidos"* de tu Excel.
+* **Enviar Mensajes:** Pídele a Zafiro que envíe un mensaje a alguien de tu base de datos: *"Escríbele a Chaveli y dile que su documento está listo"*. Zafiro buscará en tu Sheets, armará el destino y despachará texto firmado a su nombre automáticamente.
+* **Reenvío de Multimedia (Forwarding):** Manda cualquier Foto, Documento o Nota de Voz a Zafiro. Luego, en los siguientes 2 minutos envíale un comando: *"Pásale este audio a Mark"*. Zafiro enviará el peso completo del multimedia al destino.
+* **Auto-registro Drive:** Todo archivo o imagen que pidas subir a Google Drive dejará su link permanentemente registrado en la segunda pestaña *"Archivos Subidos"* de tu Excel.
+* **Guardar en Subcarpetas (Drive):** Puedes decirle a Zafiro: *"Guardar en Drive en la carpeta Fotos de Viaje"*. Zafiro buscará si existe esa carpeta dentro del directorio raíz, y si no, la creará dinámicamente.
 
 ### 6. Chat Avanzado y Comandos Especiales
+* **Temporizador de Hombre Muerto (Auto-Limpieza):** Por seguridad e integridad del servidor, todo archivo y sesión iniciada tiene un *Dead Man's Switch* de 2 minutos (120 segundos). Si envías una foto o documento y no hablas en ese lapso, el sistema purgará su propia memoria RAM y borrará tu archivo del disco duro para que no existan cuellos de botella ni fugas de datos.
 * **Menú Principal Inteligente:** Zafiro entiende lenguaje natural para la autoayuda. Mándale un texto o audio que diga `"ayuda"`, `"comandos"`, `"menú"` o `"qué puedes hacer"` y desplegará un panel interactivo con todas sus funciones vitales.
 * **`modo experto`** *(o "activa el modo súper inteligente")*: Congela el agendador y te conecta directamente a Gemini 2.5 Flash con memoria. Te sirve como asistente de investigación, redacción, u opiniones de diseño.
-* **`salir del modo`**: Cierra la sesión de Modo Experto y borra la memoria de la conversación para preparar a Zafiro para agendar de nuevo.
+* **`salir del modo`**: Cierra la sesión de Modo Experto y borra la memoria visual transitoria.
 * **`estado`**: El bot te devuelve información vital de cómo está funcionando su servidor (tiempo online, mensajes respondidos, estado de las IAs).
-* **`!token`** *(o "renovar")*: Genera un link para que puedas re-autorizar tu Google Calendar en el caso de que tu sesión haya caducado por motivos de seguridad de Google.
+* **`!token`** *(o "renovar")*: Genera un link para que puedas re-autorizar tu API de Google en el caso de que tu sesión haya caducado por motivos de seguridad temporal.
 
 ---
 
