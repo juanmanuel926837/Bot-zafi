@@ -239,6 +239,11 @@ ${textToSend}`;
 
             // Limpiar block quotes markdown html por si acaso
             text = text.replace(/```html/g, '').replace(/```/g, '').trim();
+            // Algunas veces Gemini devuelve texto antes o después del HTML
+            const match = text.match(/<html[\s\S]*?<\/html>/i);
+            if (match) {
+                text = match[0];
+            }
 
             console.log(`✅ Diseño HTML avanzado completado (${modelName}) - Tamaño: ${text.length} caracteres.`);
             return text;
