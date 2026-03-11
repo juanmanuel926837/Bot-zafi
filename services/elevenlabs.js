@@ -4,8 +4,8 @@ import path from 'path';
 import dotenv from 'dotenv';
 dotenv.config();
 
-// Voz por defecto (Rachel o puedes cambiar la ID)
-const DEFAULT_VOICE_ID = '21m00Tcm4TlvDq8ikWAM'; 
+// Voz por defecto (Voz Femenina Personalizada)
+const DEFAULT_VOICE_ID = 'TC0Zp7WVFzhA8zpTlRqV'; 
 
 export async function generateAudioFromText(text, voiceId = DEFAULT_VOICE_ID) {
     const apiKey = process.env.ELEVENLABS_API_KEY;
