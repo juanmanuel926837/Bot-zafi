@@ -689,7 +689,9 @@ async function handleText(text, from, msg, isAudio = false) {
               try {
                   // Intentar extraer el nombre de la carpeta (ej. "en la carpeta recibos")
                   let subFolderName = null;
-                  const folderMatch = lower.match(/(?:en la carpeta|carpeta|directorio)\s+([a-zA-Z0-9_\-\s]+)/i);
+                  let folderMatch = lower.match(/(?:carpeta|directorio)\s+(?:llamada|llamado|llamar)?\s*([a-zA-Z0-9áéíóúñü_\-\s]+)/i);
+                  // Fallback: "drive llamada X" sin decir "carpeta"
+                  if (!folderMatch) folderMatch = lower.match(/(?:llamada|llamado)\s+([a-zA-Z0-9áéíóúñü_\-\s]+)/i);
                   if (folderMatch && folderMatch[1]) {
                       subFolderName = folderMatch[1].trim();
                       await sendReply(from, `⏳ *Transfiriendo imagen a Google Drive (Carpeta: ${subFolderName})...*`, msg);
@@ -857,7 +859,9 @@ async function handleText(text, from, msg, isAudio = false) {
         try {
           // Intentar extraer el nombre de la carpeta (ej. "4 en la carpeta recibos")
           let subFolderName = null;
-          const folderMatch = lower.match(/(?:en la carpeta|carpeta|directorio)\s+([a-zA-Z0-9_\-\s]+)/i);
+          let folderMatch = lower.match(/(?:carpeta|directorio)\s+(?:llamada|llamado|llamar)?\s*([a-zA-Z0-9áéíóúñü_\-\s]+)/i);
+          // Fallback: "drive llamada X" sin decir "carpeta"
+          if (!folderMatch) folderMatch = lower.match(/(?:llamada|llamado)\s+([a-zA-Z0-9áéíóúñü_\-\s]+)/i);
           if (folderMatch && folderMatch[1]) {
               subFolderName = folderMatch[1].trim();
               await sendReply(from, `☁️ *Cargando documento en Google Drive (Carpeta: ${subFolderName})...*`, msg);
@@ -995,8 +999,10 @@ async function handleText(text, from, msg, isAudio = false) {
     if (isAudio) {
       isEventIntent = true;
     } else {
-      const eventKeywords = ['agend', 'cita', 'reunion', 'reunión', 'evento', 'recorda', 'recuerda', 'programa', 'contact', 'agrega', 'guardar numero', 'manda', 'envi', 'mensaje a', 'escribe a', 'pasa', 'reenvia', 'transfiere'];
-      if (eventKeywords.some(kw => lower.includes(kw))) {
+      // Normalizar acentos para que "envíale" matchee con "envi", "reunión" con "reunion", etc.
+      const lowerNorm = lower.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      const eventKeywords = ['agend', 'cita', 'reunion', 'evento', 'recorda', 'recuerda', 'programa', 'contact', 'agrega', 'guardar numero', 'manda', 'envi', 'mensaje a', 'escribe a', 'pasa', 'reenvia', 'transfiere'];
+      if (eventKeywords.some(kw => lowerNorm.includes(kw))) {
         isEventIntent = true;
       }
     }
