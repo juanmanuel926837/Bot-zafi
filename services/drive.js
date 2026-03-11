@@ -18,7 +18,7 @@ export async function uploadFileToDrive(filePath, mimeType, fileName) {
         
         const fileMetadata = {
             name: fileName,
-            // parents: ['id_de_carpeta'] // Podría añadirse después para guardarlo en una carpeta específica
+            parents: ['1nplQBFuqH-7Au_zW6Uywl0hCdCMrI-Ws'] // Carpeta "cosas de ZAFIRO"
         };
         
         const media = {
