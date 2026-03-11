@@ -17,7 +17,6 @@ import { generatePPT, generatePDFReport, generateProfessionalPDFReport } from '.
 import { getPersonalidad } from './personalidad.js';
 import cron from 'node-cron';
 import { getAINewsDigest } from './services/newsRadar.js';
-import { generateAudioFromText } from './services/elevenlabs.js';
 import { uploadFileToDrive } from './services/drive.js';
 
 dotenv.config();
