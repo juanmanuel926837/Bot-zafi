@@ -17,7 +17,7 @@ import { generatePPT, generatePDFReport, generateProfessionalPDFReport } from '.
 import { getPersonalidad } from './personalidad.js';
 import cron from 'node-cron';
 import { getAINewsDigest } from './services/newsRadar.js';
-import { generateAudioFromTextGoogle } from './services/googleTts.js';
+import { generateAudioFromText } from './services/elevenlabs.js';
 import { uploadFileToDrive } from './services/drive.js';
 
 dotenv.config();
@@ -796,10 +796,10 @@ async function handleText(text, from, msg, isAudio = false) {
 
           await sendReply(from, confirmationText, msg);
 
-          // Generar y enviar audio de confirmación con Google TTS (Gratis)
+          // Generar y enviar audio de confirmación con ElevenLabs
           try {
-              const audioText = `Se ha agendado exitosamente el evento: ${eventDetails.summary}. Quedó programado para el ${dateStr}.`;
-              const audioPath = await generateAudioFromTextGoogle(audioText);
+              const audioText = `He agendado exitosamente el evento: ${eventDetails.summary}. Quedó programado para el ${dateStr}.`;
+              const audioPath = await generateAudioFromText(audioText);
               
               const audioBuffer = fs.readFileSync(audioPath);
               await sock.sendMessage(from, {
@@ -810,7 +810,7 @@ async function handleText(text, from, msg, isAudio = false) {
               
               fs.unlinkSync(audioPath); // Limpiar el archivo temporal
           } catch (audioErr) {
-              console.error('❌ Error enviando voz de Google TTS:', audioErr);
+              console.error('❌ Error enviando voz de ElevenLabs:', audioErr);
               // Si falla el audio, no rompemos el flujo, ya se envió el texto
           }
 
