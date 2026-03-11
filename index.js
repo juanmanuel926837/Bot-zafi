@@ -1060,6 +1060,7 @@ async function handleText(text, from, msg, isAudio = false) {
                  await sendReply(from, `❌ Falla crítica en mi memoria externa (Sheets): ${errMsg}`, msg);
              }
          }
+         return; // ← Siempre salir aquí, éxito o error
 
       // --- ESCENARIO 3: ENVIAR MENSAJE A CONTACTO ---
       if (intentDetails.intent === 'send_message_to_contact') {

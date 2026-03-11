@@ -53,17 +53,7 @@ async function getOrCreateContactsSheet() {
             fields: 'id, parents'
         });
 
-        // 3. Añadir cabeceras para Contactos (Hoja 1 por defecto)
-        await sheets.spreadsheets.values.update({
-            spreadsheetId: spreadsheetId,
-            range: 'Sheet1!A1:B1', 
-            valueInputOption: 'USER_ENTERED',
-            requestBody: {
-                values: [['Nombre', 'Número de Teléfono']]
-            }
-        });
-
-        // 4. Renombrar "Sheet1" a "Contactos" y crear nueva hoja "Archivos Subidos"
+        // 3. Renombrar "Sheet1" a "Contactos" y crear nueva hoja "Archivos Subidos" PRIMERO
         await sheets.spreadsheets.batchUpdate({
             spreadsheetId: spreadsheetId,
             requestBody: {
@@ -80,6 +70,16 @@ async function getOrCreateContactsSheet() {
                         }
                     }
                 ]
+            }
+        });
+
+        // 4. Ahora añadir cabeceras con los nombres FINALES de las hojas 
+        await sheets.spreadsheets.values.update({
+            spreadsheetId: spreadsheetId,
+            range: "'Contactos'!A1:B1",
+            valueInputOption: 'USER_ENTERED',
+            requestBody: {
+                values: [['Nombre', 'Número de Teléfono']]
             }
         });
 
@@ -116,7 +116,7 @@ export async function addContact(name, number) {
 
         await sheets.spreadsheets.values.append({
             spreadsheetId: spreadsheetId,
-            range: 'A:B', // Busca la última fila vacía en estas columnas
+            range: "'Contactos'!A:B", // Busca la última fila vacía en la pestaña Contactos
             valueInputOption: 'USER_ENTERED',
             insertDataOption: 'INSERT_ROWS',
             requestBody: {
@@ -142,7 +142,7 @@ export async function getContactNumber(searchName) {
         
         const response = await sheets.spreadsheets.values.get({
             spreadsheetId: spreadsheetId,
-            range: 'A:B', // Traer todos los datos de las columnas A y B
+            range: "'Contactos'!A:B", // Traer todos los datos con la pestaña explícita
         });
 
         const rows = response.data.values;
