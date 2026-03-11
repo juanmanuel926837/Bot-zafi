@@ -813,23 +813,6 @@ async function handleText(text, from, msg, isAudio = false) {
 
           await sendReply(from, confirmationText, msg);
 
-          // Generar y enviar audio de confirmación con ElevenLabs
-          try {
-              const audioText = `He agendado exitosamente el evento: ${eventDetails.summary}. Quedó programado para el ${dateStr}.`;
-              const audioPath = await generateAudioFromText(audioText);
-              
-              const audioBuffer = fs.readFileSync(audioPath);
-              await sock.sendMessage(from, {
-                 audio: audioBuffer,
-                 mimetype: 'audio/mpeg',
-                 ptt: true // ptt: true lo envía como nota de voz en vez de archivo de audio normal
-              }, { quoted: msg });
-              
-              fs.unlinkSync(audioPath); // Limpiar el archivo temporal
-          } catch (audioErr) {
-              console.error('❌ Error enviando voz de ElevenLabs:', audioErr);
-              // Si falla el audio, no rompemos el flujo, ya se envió el texto
-          }
 
           return;
         } catch (calendarError) {
