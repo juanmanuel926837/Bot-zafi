@@ -23,7 +23,77 @@ async function getOrCreateContactsSheet() {
         });
 
         if (res.data.files.length > 0) {
-            return res.data.files[0].id;
+            const existingId = res.data.files[0].id;
+            
+            // Verificar que la pestaña "Contactos" exista realmente
+            try {
+                await sheets.spreadsheets.values.get({
+                    spreadsheetId: existingId,
+                    range: "Contactos!A1",
+                });
+            } catch (tabError) {
+                // La pestaña "Contactos" no existe, intentar repararla
+                console.log('⚠️ Pestaña "Contactos" no encontrada. Reparando estructura...');
+                
+                // Obtener las pestañas actuales
+                const sheetInfo = await sheets.spreadsheets.get({
+                    spreadsheetId: existingId,
+                    fields: 'sheets.properties'
+                });
+                
+                const existingSheets = sheetInfo.data.sheets || [];
+                const firstSheet = existingSheets[0];
+                const hasContactos = existingSheets.some(s => s.properties.title === 'Contactos');
+                const hasArchivos = existingSheets.some(s => s.properties.title === 'Archivos Subidos');
+                
+                const requests = [];
+                
+                // Renombrar la primera pestaña a "Contactos" si no existe
+                if (!hasContactos && firstSheet) {
+                    requests.push({
+                        updateSheetProperties: {
+                            properties: { sheetId: firstSheet.properties.sheetId, title: 'Contactos' },
+                            fields: 'title'
+                        }
+                    });
+                }
+                
+                // Crear "Archivos Subidos" si no existe
+                if (!hasArchivos) {
+                    requests.push({
+                        addSheet: {
+                            properties: { title: 'Archivos Subidos' }
+                        }
+                    });
+                }
+                
+                if (requests.length > 0) {
+                    await sheets.spreadsheets.batchUpdate({
+                        spreadsheetId: existingId,
+                        requestBody: { requests }
+                    });
+                    console.log('✅ Estructura de pestañas reparada correctamente.');
+                }
+                
+                // Añadir cabeceras si faltan
+                await sheets.spreadsheets.values.update({
+                    spreadsheetId: existingId,
+                    range: "Contactos!A1:B1",
+                    valueInputOption: 'USER_ENTERED',
+                    requestBody: { values: [['Nombre', 'Número de Teléfono']] }
+                });
+                
+                if (!hasArchivos) {
+                    await sheets.spreadsheets.values.update({
+                        spreadsheetId: existingId,
+                        range: "'Archivos Subidos'!A1:C1",
+                        valueInputOption: 'USER_ENTERED',
+                        requestBody: { values: [['Nombre del Archivo', 'Enlace Google Drive', 'Fecha de Subida']] }
+                    });
+                }
+            }
+            
+            return existingId;
         }
 
         // 2. Si no existe, crear un nuevo archivo de Google Sheets
