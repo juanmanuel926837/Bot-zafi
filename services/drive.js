@@ -11,7 +11,7 @@ const drive = google.drive({ version: 'v3', auth: oauth2Client });
  * @param {string} parentId - El ID de la carpeta principal ("Cosas de ZAFIRO").
  * @returns {string} El ID de la subcarpeta (existente o recién creada).
  */
-async function getOrCreateFolder(folderName, parentId) {
+export async function getOrCreateFolder(folderName, parentId) {
     try {
         // 1. Buscar si la carpeta ya existe
         const query = `mimeType='application/vnd.google-apps.folder' and name='${folderName}' and '${parentId}' in parents and trashed=false`;

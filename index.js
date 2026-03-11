@@ -1001,7 +1001,7 @@ async function handleText(text, from, msg, isAudio = false) {
     } else {
       // Normalizar acentos para que "envíale" matchee con "envi", "reunión" con "reunion", etc.
       const lowerNorm = lower.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-      const eventKeywords = ['agend', 'cita', 'reunion', 'evento', 'recorda', 'recuerda', 'programa', 'contact', 'agrega', 'guardar numero', 'manda', 'envi', 'mensaje a', 'escribe a', 'pasa', 'reenvia', 'transfiere'];
+      const eventKeywords = ['agend', 'cita', 'reunion', 'evento', 'recorda', 'recuerda', 'programa', 'contact', 'agrega', 'guardar numero', 'manda', 'envi', 'mensaje a', 'escribe a', 'pasa', 'reenvia', 'transfiere', 'crea carpeta', 'crear carpeta', 'nueva carpeta'];
       if (eventKeywords.some(kw => lowerNorm.includes(kw))) {
         isEventIntent = true;
       }
@@ -1112,6 +1112,31 @@ async function handleText(text, from, msg, isAudio = false) {
       // --- ESCENARIO 5: REENVIAR ARCHIVO MULTIMEDIA ---
       if (intentDetails.intent === 'forward_media') {
           await executeForwardMedia(intentDetails, from, msg);
+          return;
+      }
+
+      // --- ESCENARIO 6: CREAR CARPETA EN GOOGLE DRIVE ---
+      if (intentDetails.intent === 'create_folder') {
+          try {
+              const folderName = intentDetails.folderName;
+              if (!folderName) throw new Error('No se pudo extraer el nombre de la carpeta.');
+
+              await sendReply(from, `📁 *Creando carpeta "${folderName}" en Google Drive...*`, msg);
+
+              const ROOT_FOLDER_ID = '1nplQBFuqH-7Au_zW6Uywl0hCdCMrI-Ws';
+              const { getOrCreateFolder } = await import('./services/drive.js');
+              const folderId = await getOrCreateFolder(folderName, ROOT_FOLDER_ID);
+
+              const folderLink = `https://drive.google.com/drive/folders/${folderId}`;
+              await sendReply(from, `✅ *¡Carpeta creada!*\n\n📁 *${folderName}*\n🔗 ${folderLink}`, msg);
+          } catch (e) {
+              const errMsg = e.response?.data?.error?.message || e.message;
+              if (errMsg.includes('invalid_grant') || errMsg.includes('Token') || errMsg.includes('token')) {
+                  await sendReply(from, '⚠️ Permisos de Drive caducados. Usa el comando `!token` para renovarlos.', msg);
+              } else {
+                  await sendReply(from, `❌ Error creando carpeta en Drive: ${errMsg}`, msg);
+              }
+          }
           return;
       }
 

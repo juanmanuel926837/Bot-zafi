@@ -125,6 +125,13 @@ Si el usuario grabó un audio o subió una foto y en ese mismo instante pide "en
   "attachedMessage": "Contenido del texto extra, si pidió agregarle algún mensaje junto al archivo, sino vacío"
 }
 
+Escenario 6: Crear Carpeta en Google Drive
+Si el usuario pide crear una carpeta (vacía) en Google Drive.
+{
+  "intent": "create_folder",
+  "folderName": "Nombre exacto de la carpeta a crear"
+}
+
 Reglas:
 - Fechas relativas (mañana, viernes) a ISO8601. Duración evento: 1 hora.
 - Número de teléfono: déjalo exactamente como lo dictan (ej: +51...).
