@@ -281,6 +281,11 @@ async function handleAudio(msg, from) {
   try {
     console.log('🎤 Procesando audio...');
 
+    // Limpiar media anterior para no saturar disco local
+    if (userSessions[from] && userSessions[from].lastMedia && userSessions[from].lastMedia.path) {
+      try { fs.unlinkSync(userSessions[from].lastMedia.path); } catch (e) {}
+    }
+
     // 1. Descargar el audio
     const buffer = await downloadMediaMessage(msg, 'buffer', {});
     if (!buffer || buffer.length === 0) {
@@ -307,6 +312,14 @@ async function handleAudio(msg, from) {
     // Responder solo con la confirmación de lo que se escuchó
     await sendReply(from, `📝 *Escuché:* "${transcription}"`, msg);
 
+    // Guardar referencia para posible reenvío
+    if (!userSessions[from]) userSessions[from] = {};
+    userSessions[from].lastMedia = {
+        type: 'audio',
+        path: tmpPath,
+        mime: 'audio/ogg'
+    };
+
     // 4. Pasar a procesamiento de texto normal
     await handleText(transcription, from, msg, true);
 
@@ -320,8 +333,8 @@ async function handleAudio(msg, from) {
     }
     await sendReply(from, errorMsg, msg);
   } finally {
-    // FIX: Limpiar tmp SIEMPRE, incluso si Whisper falla
-    if (tmpPath) { try { fs.unlinkSync(tmpPath); } catch (e) { /* ignore */ } }
+    // Ya no borramos el tmpPath aquí, se borra cuando llegue el siguiente media
+    // o al ejecutar ciertas acciones terminales.
   }
 }
 
@@ -336,6 +349,11 @@ async function handleImage(msg, from) {
     await sendReply(from, getPersonalidad('recibeFoto'), msg);
 
     // 1. Descargar imagen
+    // Limpiar media anterior para no saturar disco local
+    if (userSessions[from] && userSessions[from].lastMedia && userSessions[from].lastMedia.path) {
+      try { fs.unlinkSync(userSessions[from].lastMedia.path); } catch (e) {}
+    }
+
     const buffer = await downloadMediaMessage(msg, 'buffer', {});
     if (!buffer || buffer.length === 0) {
       await sendReply(from, getPersonalidad('errorTecnico'), msg);
@@ -361,10 +379,17 @@ async function handleImage(msg, from) {
     setUserState(from, STATE_GEMINI);
     if (!userSessions[from].geminiHistory) userSessions[from].geminiHistory = [];
 
-    // Guardar contexto para Drive
+    // Guardar contexto para Drive y Reenvío
     userSessions[from].imagePath = tmpPath;
     userSessions[from].imageMime = mime;
     userSessions[from].imageName = `imagen_${Date.now()}.${ext}`;
+
+    userSessions[from].lastMedia = {
+        type: 'image',
+        path: tmpPath,
+        mime: mime,
+        name: userSessions[from].imageName
+    };
 
     await sendReply(from,
       `📸 *Mi escaneo revela lo siguiente:*\n\n"${extractedText}"\n\n` +
@@ -400,6 +425,11 @@ async function handleDocument(msg, from) {
     await sendReply(from, `📥 *${rawName}*\n` + getPersonalidad('recibeDocumento'), msg);
 
     // 1. Descargar el documento
+    // Limpiar media anterior para no saturar disco local
+    if (userSessions[from] && userSessions[from].lastMedia && userSessions[from].lastMedia.path) {
+      try { fs.unlinkSync(userSessions[from].lastMedia.path); } catch (e) {}
+    }
+
     const buffer = await downloadMediaMessage(msg, 'buffer', {});
     if (!buffer || buffer.length === 0) {
       await sendReply(from, getPersonalidad('noEncuentraInfo'), msg);
@@ -422,11 +452,18 @@ async function handleDocument(msg, from) {
     // 3. Analizar con Gemini
     const analysis = await analyzePDFWithGemini(tmpPath);
 
-    // 4. Guardar análisis y cambiar estado, incluyendo datos para Drive
+    // 4. Guardar análisis y cambiar estado, incluyendo datos para Drive y reenvío
     setUserDocData(from, analysis, tmpPath);
     userSessions[from].docMime = docMsg.mimetype || 'application/pdf';
     userSessions[from].docRawName = rawName;
     setUserState(from, STATE_DOCUMENT);
+
+    userSessions[from].lastMedia = {
+        type: 'document',
+        path: tmpPath,
+        mime: userSessions[from].docMime,
+        name: rawName
+    };
 
     await sendReply(from,
       `✅ *"${analysis.title}"*\n\n` +
@@ -450,6 +487,70 @@ async function handleDocument(msg, from) {
       try { fs.unlinkSync(tmpPath); } catch (e) { /* ignore */ }
     }
   }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// ║                    REENVÍO MULTIMEDIA (FORWARD MEDIA)                 ║
+// ═══════════════════════════════════════════════════════════════════════════
+async function executeForwardMedia(intentDetails, from, msg) {
+    try {
+        const targetName = intentDetails.contactName;
+        const attachedMessage = intentDetails.attachedMessage || '';
+        
+        if (!targetName) throw new Error("No se especificó un destinatario.");
+
+        if (!userSessions[from] || !userSessions[from].lastMedia || !fs.existsSync(userSessions[from].lastMedia.path)) {
+            await sendReply(from, `⚠️ No veo ningún archivo multimedia reciente en mi memoria temporal para reenviar a ${targetName}.`, msg);
+            return;
+        }
+
+        await sendReply(from, `🔍 Buscando a "${targetName}" en Google Sheets para transferencia multimedia...`, msg);
+        
+        const { getContactNumber } = await import('./services/sheets.js');
+        let targetNumber = await getContactNumber(targetName);
+
+        if (!targetNumber) {
+            await sendReply(from, `🚫 *Objetivo no localizado.*\nNo pude encontrar a nadie llamado "${targetName}" en tu Google Sheets.`, msg);
+            return;
+        }
+
+        // Normalizar el número para WhatsApp JID
+        targetNumber = targetNumber.replace(/[^0-9]/g, '');
+        const targetJid = `${targetNumber}@s.whatsapp.net`;
+
+        await sendReply(from, `⏳ Enlazando con ${targetNumber} y preparando paquete de datos...`, msg);
+        
+        // Cargar el buffer del archivo
+        const media = userSessions[from].lastMedia;
+        const fileBuffer = fs.readFileSync(media.path);
+        
+        let payload = {};
+        const caption = attachedMessage ? `*(Vía Zafiro)*\n${attachedMessage}` : `*(Enviado vía Zafiro)*`;
+
+        if (media.type === 'audio') {
+            payload = { audio: fileBuffer, mimetype: media.mime, ptt: true };
+            // Si hay mensaje adjunto, mandarlo primero porque el audio PTT no soporta subtítulo
+            if (attachedMessage) {
+                await sock.sendMessage(targetJid, { text: `*(Nota de voz adjunta vía Zafiro)*\n\n${attachedMessage}` });
+            }
+        } else if (media.type === 'image') {
+            payload = { image: fileBuffer, mimetype: media.mime, caption: caption };
+        } else if (media.type === 'document') {
+            payload = { document: fileBuffer, mimetype: media.mime, fileName: media.name, caption: caption };
+        }
+
+        await sock.sendMessage(targetJid, payload);
+        
+        await sendReply(from, `✅ *¡Transferencia física completada hacia ${targetName}!*`, msg);
+
+    } catch (e) {
+        const errMsg = e.response?.data?.error?.message || e.message;
+        if (errMsg.includes('Token') || errMsg.includes('token') || errMsg.includes('insufficient')) {
+            await sendReply(from, '⚠️ *Permiso Denegado:*\nNecesito autorización de Google Sheets. Actívala usando el comando `!token`.', msg);
+        } else {
+            await sendReply(from, `❌ Falla en la transferencia multimedia: ${errMsg}`, msg);
+        }
+    }
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -543,6 +644,16 @@ async function handleText(text, from, msg, isAudio = false) {
           }
       }
 
+      // Interceptar Reenvío de Multimedia antes de enviarlo a Gemini
+      const forwardKeywords = ['pasa', 'reenvia', 'transfiere', 'envi', 'manda'];
+      if (forwardKeywords.some(kw => lower.includes(kw))) {
+         const intentDetails = await analyzeText(text);
+         if (intentDetails.intent === 'forward_media') {
+             await executeForwardMedia(intentDetails, from, msg);
+             return; // Termina la ejecución para no pasarlo a Gemini
+         }
+      }
+
       if (!isAudio) await sendReply(from, '🧠 _[Zafiro Experta]_ Pensando...', msg);
       if (!userSessions[from].geminiHistory) userSessions[from].geminiHistory = [];
       const aiResponse = await chatWithGemini(text, userSessions[from].geminiHistory);
@@ -568,6 +679,17 @@ async function handleText(text, from, msg, isAudio = false) {
         setUserState(from, STATE_NORMAL);
         await sendReply(from, getPersonalidad('noEntendi'), msg);
         return;
+      }
+
+      // Interceptar Reenvío de Multimedia antes de procesar el menú PDF
+      const forwardKeywords = ['pasa', 'reenvia', 'transfiere', 'envi', 'manda'];
+      if (forwardKeywords.some(kw => lower.includes(kw))) {
+         const intentDetails = await analyzeText(text);
+         if (intentDetails.intent === 'forward_media') {
+             await executeForwardMedia(intentDetails, from, msg);
+             // Nos mantenemos en STATE_DOCUMENT por si luego quiere generar PPT o PDF.
+             return;
+         }
       }
 
       let choice = text.trim();
@@ -794,7 +916,7 @@ async function handleText(text, from, msg, isAudio = false) {
     if (isAudio) {
       isEventIntent = true;
     } else {
-      const eventKeywords = ['agend', 'cita', 'reunion', 'reunión', 'evento', 'recorda', 'recuerda', 'programa', 'contact', 'agrega', 'guardar numero', 'manda', 'envi', 'mensaje a', 'escribe a'];
+      const eventKeywords = ['agend', 'cita', 'reunion', 'reunión', 'evento', 'recorda', 'recuerda', 'programa', 'contact', 'agrega', 'guardar numero', 'manda', 'envi', 'mensaje a', 'escribe a', 'pasa', 'reenvia', 'transfiere'];
       if (eventKeywords.some(kw => lower.includes(kw))) {
         isEventIntent = true;
       }
@@ -900,6 +1022,12 @@ async function handleText(text, from, msg, isAudio = false) {
           return;
       }
       
+      // --- ESCENARIO 5: REENVIAR ARCHIVO MULTIMEDIA ---
+      if (intentDetails.intent === 'forward_media') {
+          await executeForwardMedia(intentDetails, from, msg);
+          return;
+      }
+
       // Si el intent es "none" pasará abajo al chat libre.
     }
     }

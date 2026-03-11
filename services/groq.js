@@ -117,6 +117,14 @@ Escenario 4: Ninguna de las anteriores / Conversación General
   "intent": "none"
 }
 
+Escenario 5: Reenviar Archivo Multimedia a Contacto
+Si el usuario grabó un audio o subió una foto y en ese mismo instante pide "envíale este audio/foto/archivo a [Nombre]".
+{
+  "intent": "forward_media",
+  "contactName": "Nombre de la persona destintaria",
+  "attachedMessage": "Contenido del texto extra, si pidió agregarle algún mensaje junto al archivo, sino vacío"
+}
+
 Reglas:
 - Fechas relativas (mañana, viernes) a ISO8601. Duración evento: 1 hora.
 - Número de teléfono: déjalo exactamente como lo dictan (ej: +51...).
