@@ -81,7 +81,13 @@ Si envías cualquier mensaje desde tu número, puedes dictar estas órdenes en c
 * Durante el día, Zafiro te hablará automáticamente en sus horarios programados con el resumen mundial.
 * Si no quieres esperar, envía un texto o audio que diga **"Noticias IA"** o **"Radar IA"**, e inmediatamente ejecutará una nueva búsqueda de las noticias más frescas.
 
-### 5. Chat Avanzado y Comandos Especiales
+### 5. Base de Datos y Envío de Mensajes (Google Sheets)
+Zafiro usa tu carpeta de Drive para auto-generar un archivo Excel maestro llamado **Contactos Zafiro**. En él mantiene el registro de tus aliados y los documentos respaldados.
+* **Agregar Contactos:** Envía un mensaje como *"Guarda este contacto: Chaveli con número +51999888777"*. Zafiro extraerá los datos y los dejará en tu hoja "Contactos". (Si no proporcionas código de país, asigna +51 por defecto).
+* **Enviar Mensajes:** Pídele a Zafiro que envíe un mensaje a alguien de tu base de datos: *"Escríbele a Chaveli y dile que su documento está listo"*. Zafiro buscará en tu Sheets, armará el destino y enviará el texto automáticamente.
+* **Auto-registro:** Todo archivo o imagen que pidas subir a Google Drive dejará su link permanentemente registrado en la segunda pestaña *"Archivos Subidos"* de tu Excel.
+
+### 6. Chat Avanzado y Comandos Especiales
 * **Menú Principal Inteligente:** Zafiro entiende lenguaje natural para la autoayuda. Mándale un texto o audio que diga `"ayuda"`, `"comandos"`, `"menú"` o `"qué puedes hacer"` y desplegará un panel interactivo con todas sus funciones vitales.
 * **`modo experto`** *(o "activa el modo súper inteligente")*: Congela el agendador y te conecta directamente a Gemini 2.5 Flash con memoria. Te sirve como asistente de investigación, redacción, u opiniones de diseño.
 * **`salir del modo`**: Cierra la sesión de Modo Experto y borra la memoria de la conversación para preparar a Zafiro para agendar de nuevo.
