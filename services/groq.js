@@ -95,8 +95,10 @@ Si su intención SÍ es agendar un evento, extrae los detalles y responde con es
   "summary": "Título corto en español",
   "description": "Texto original",
   "start": "fecha ISO8601",
-  "end": "fecha ISO8601"
+  "end": "fecha ISO8601",
+  "requires_meet": false
 }
+- "requires_meet" debe ser true SOLO si el usuario pide explícitamente "una reunión virtual", "un meet", "videollamada", "enlace" o similar.
 - Convierte fechas relativas (mañana, el viernes, etc.) a ISO8601.
 - Duración predeterminada: 1 hora.
 - Responde SOLO con JSON válido.`

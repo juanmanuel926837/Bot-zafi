@@ -33,12 +33,31 @@ export async function createEvent(eventDetails) {
             },
         };
 
+        if (eventDetails.requires_meet) {
+            event.conferenceData = {
+                createRequest: {
+                    requestId: `zafiro-meet-${Date.now()}`,
+                    conferenceSolutionKey: {
+                        type: 'hangoutsMeet'
+                    }
+                }
+            };
+        }
+
         const response = await calendar.events.insert({
             calendarId: process.env.GOOGLE_CALENDAR_ID || 'primary',
             resource: event,
+            conferenceDataVersion: 1, // Necesario para que Google asigne el link de Meet
         });
 
-        return response.data.htmlLink;
+        // Retornar un string combinado o modificar según necesidad.
+        // Aquí vamos a dar formato para devolver el enlace final directamente.
+        let finalLink = response.data.htmlLink;
+        if (response.data.hangoutLink) {
+             finalLink = `${response.data.htmlLink}\n🎥 *Enlace de Meet:* ${response.data.hangoutLink}`;
+        }
+        
+        return finalLink;
 
     } catch (error) {
         console.error('Error creating calendar event:', error.message);

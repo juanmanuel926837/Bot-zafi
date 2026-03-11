@@ -15,6 +15,7 @@ const oauth2Client = new google.auth.OAuth2(
 
 const scopes = [
     'https://www.googleapis.com/auth/calendar.events',
+    'https://www.googleapis.com/auth/drive.file',
 ];
 
 const authorizationUrl = oauth2Client.generateAuthUrl({

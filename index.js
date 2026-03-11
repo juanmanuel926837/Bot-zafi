@@ -18,6 +18,7 @@ import { getPersonalidad } from './personalidad.js';
 import cron from 'node-cron';
 import { getAINewsDigest } from './services/newsRadar.js';
 import { generateAudioFromText } from './services/elevenlabs.js';
+import { uploadFileToDrive } from './services/drive.js';
 
 dotenv.config();
 
@@ -361,14 +362,17 @@ async function handleImage(msg, from) {
     setUserState(from, STATE_GEMINI);
     if (!userSessions[from].geminiHistory) userSessions[from].geminiHistory = [];
 
-    // Guardar el contexto inicial en el historial para que Gemini sepa de qué hablamos
-    userSessions[from].geminiHistory.push({ role: "user", parts: [{ text: `Te envié una imagen. El OCR extrajo lo siguiente: "${extractedText}"` }] });
-    userSessions[from].geminiHistory.push({ role: "model", parts: [{ text: `He analizado la imagen y asimilado su contenido. ¿Qué deseas hacer?` }] });
+    // Guardar contexto para Drive
+    userSessions[from].imagePath = tmpPath;
+    userSessions[from].imageMime = mime;
+    userSessions[from].imageName = `imagen_${Date.now()}.${ext}`;
 
     await sendReply(from,
       `📸 *Mi escaneo revela lo siguiente:*\n\n"${extractedText}"\n\n` +
       `🧠 *[Modo de Superioridad Activado]*\n` +
-      `¿Qué orden pretendes darme respecto a estos píxeles y texto? ¿Traducir, deducir, resumir o crear un evento? (Escribe *"Salir"* si tu limitada atención ya se agotó)`,
+      `¿Qué orden pretendes darme respecto a estos píxeles y texto? ¿Traducir, deducir, resumir o crear un evento?\n` +
+      `*(O envia "Guardar en Drive" para respaldarlo en tu nube)*\n` +
+      `(Escribe *"Salir"* si tu limitada atención ya se agotó)`,
       msg
     );
     return;
@@ -376,9 +380,9 @@ async function handleImage(msg, from) {
   } catch (error) {
     console.error('❌ Error procesando imagen:', error);
     await sendReply(from, '❌ Error al procesar tu imagen.', msg);
-  } finally {
-    // FIX: Limpiar tmp SIEMPRE, incluso si Gemini Vision falla
     if (tmpPath) { try { fs.unlinkSync(tmpPath); } catch (e) { /* ignore */ } }
+  } finally {
+    // Ya no limpiamos tmp aquí porque podríamos necesitarlo para Drive. Lo limpiaremos al salir del estado.
   }
 }
 
@@ -419,8 +423,10 @@ async function handleDocument(msg, from) {
     // 3. Analizar con Gemini
     const analysis = await analyzePDFWithGemini(tmpPath);
 
-    // 4. Guardar análisis y cambiar estado
+    // 4. Guardar análisis y cambiar estado, incluyendo datos para Drive
     setUserDocData(from, analysis, tmpPath);
+    userSessions[from].docMime = docMsg.mimetype || 'application/pdf';
+    userSessions[from].docRawName = rawName;
     setUserState(from, STATE_DOCUMENT);
 
     await sendReply(from,
@@ -429,7 +435,8 @@ async function handleDocument(msg, from) {
       `¿Qué tarea menor deseas que procese ahora?\n\n` +
       `*1️⃣* 📊 *Presentación PowerPoint*\n` +
       `*2️⃣* 📄 *Informe PDF (Análisis Básico)*\n` +
-      `*3️⃣* 🌐 *Informe PDF Web (Diseño Profesional HTML)*\n\n` +
+      `*3️⃣* 🌐 *Informe PDF Web (Diseño Profesional HTML)*\n` +
+      `*4️⃣* ☁️ *Guardar en Google Drive*\n\n` +
       `_(Escribe el número o "Salir" para cancelar)_`,
       msg
     );
@@ -482,6 +489,17 @@ async function handleText(text, from, msg, isAudio = false) {
       lower.includes('volver al modo normal') ||
       lower.includes('terminar modo')) {
       if (currentState !== STATE_NORMAL) {
+        // Limpieza de archivos temporales al salir anticipadamente
+        if (currentState === STATE_GEMINI && userSessions[from].imagePath) {
+             try { fs.unlinkSync(userSessions[from].imagePath); } catch (e) { }
+             delete userSessions[from].imagePath;
+        }
+        if (currentState === STATE_DOCUMENT) {
+             const { docPath } = getUserDocData(from);
+             if (docPath) { try { fs.unlinkSync(docPath); } catch (e) { } }
+             setUserDocData(from, null);
+        }
+
         setUserState(from, STATE_NORMAL);
         userSessions[from].geminiHistory = [];
         await sendReply(from, getPersonalidad('modoSuperDesactivado'), msg);
@@ -493,12 +511,31 @@ async function handleText(text, from, msg, isAudio = false) {
 
     // ─── Ruteo según el Estado Actual ─────────────────────────────
     if (currentState === STATE_GEMINI) {
+      if (lower.includes('guardar en drive') || lower.includes('subir a drive') || lower.includes('subir al drive')) {
+          if (userSessions[from].imagePath) {
+              try {
+                  await sendReply(from, '⏳ *Transfiriendo imagen a Google Drive...*', msg);
+                  const driveResponse = await uploadFileToDrive(userSessions[from].imagePath, userSessions[from].imageMime, userSessions[from].imageName);
+                  await sendReply(from, `✅ *¡Imagen respaldada con éxito!*\n\n🔗 ${driveResponse.webViewLink}`, msg);
+              } catch (e) {
+                  const errMsg = e.response?.data?.error?.message || e.message || 'Error desconocido';
+                  if (errMsg.includes('invalid_grant') || errMsg.includes('Token') || errMsg.includes('token') || errMsg.includes('Insufficient Permission')) {
+                     await sendReply(from, '⚠️ *Permisos insuficientes o caducados.*\nPara usar Drive, debes re-autenticar usando el comando `!token` y marcando la casilla de Google Drive.', msg);
+                  } else {
+                     await sendReply(from, `❌ Error subiendo a Drive: ${errMsg}`, msg);
+                  }
+              }
+              // Seguimos en modo experto por si quiere hacer más cosas
+              return;
+          }
+      }
+
       if (!isAudio) await sendReply(from, '🧠 _[Zafiro Experta]_ Pensando...', msg);
       if (!userSessions[from].geminiHistory) userSessions[from].geminiHistory = [];
       const aiResponse = await chatWithGemini(text, userSessions[from].geminiHistory);
       userSessions[from].geminiHistory.push({ role: "user", parts: [{ text: text }] });
       userSessions[from].geminiHistory.push({ role: "model", parts: [{ text: aiResponse }] });
-      await sendReply(from, aiResponse + '\n\n_(Recuerda decir "Salir del modo" cuando termines)_', msg);
+      await sendReply(from, aiResponse + '\n\n_(Recuerda decir "Salir del modo" cuando termines para liberar la memoria visual)_', msg);
       return;
     }
 
@@ -524,6 +561,7 @@ async function handleText(text, from, msg, isAudio = false) {
       if (lower.includes('power') || lower.includes('ppt') || lower.includes('presentacion') || lower.includes('presentación') || lower.includes('diapositiva')) choice = '1';
       else if (lower.includes('html') || lower.includes('profesional') || lower.includes('web')) choice = '3';
       else if (lower.includes('pdf') || lower.includes('informe') || lower.includes('reporte')) choice = '2';
+      else if (lower.includes('drive') || lower.includes('nube') || lower.includes('guardar')) choice = '4';
 
       if (choice === '1') {
         try {
@@ -597,6 +635,38 @@ async function handleText(text, from, msg, isAudio = false) {
         } catch (err) {
           console.error('❌ Error generando PDF Profesional:', err);
           await sendReply(from, getPersonalidad('errorTecnico'), msg);
+          if (docPath) { try { fs.unlinkSync(docPath); } catch (e) { } }
+          setUserDocData(from, null);
+          setUserState(from, STATE_NORMAL);
+        }
+        return;
+      }
+
+      if (choice === '4') {
+        try {
+          await sendReply(from, '☁️ *Cargando documento en Google Drive...*', msg);
+          const mime = userSessions[from].docMime || 'application/pdf';
+          const name = userSessions[from].docRawName || `Documento_Zafiro_${Date.now()}`;
+          
+          const driveResponse = await uploadFileToDrive(docPath, mime, name);
+          await sendReply(from, 
+             getPersonalidad('tareaCompleta') + `\n\n✅ *Archivo guardado exitosamente.*\n🔗 *Enlace:* ${driveResponse.webViewLink}`, 
+             msg
+          );
+          
+          if (docPath) { try { fs.unlinkSync(docPath); } catch (e) { } }
+          setUserDocData(from, null);
+          setUserState(from, STATE_NORMAL);
+        } catch (err) {
+          const errMsg = err.response?.data?.error?.message || err.message || 'Error desconocido';
+          console.error('❌ Error subiendo a Drive:', errMsg);
+          
+          if (errMsg.includes('invalid_grant') || errMsg.includes('Token') || errMsg.includes('token') || errMsg.includes('Insufficient Permission')) {
+             await sendReply(from, '⚠️ *Permisos insuficientes o caducados.*\nPara usar Drive, debes re-autenticar usando el comando `!token` y marcando la casilla de autorización de Google Drive.', msg);
+          } else {
+             await sendReply(from, `❌ Error al subir a Drive: ${errMsg}`, msg);
+          }
+          
           if (docPath) { try { fs.unlinkSync(docPath); } catch (e) { } }
           setUserDocData(from, null);
           setUserState(from, STATE_NORMAL);
