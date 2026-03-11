@@ -283,7 +283,10 @@ async function handleAudio(msg, from) {
 
     // Limpiar media anterior para no saturar disco local
     if (userSessions[from] && userSessions[from].lastMedia && userSessions[from].lastMedia.path) {
-      try { fs.unlinkSync(userSessions[from].lastMedia.path); } catch (e) {}
+      const oldPath = userSessions[from].lastMedia.path;
+      if (oldPath !== userSessions[from].imagePath && oldPath !== userSessions[from].docPath) {
+        try { fs.unlinkSync(oldPath); } catch (e) {}
+      }
     }
 
     // 1. Descargar el audio
@@ -351,7 +354,10 @@ async function handleImage(msg, from) {
     // 1. Descargar imagen
     // Limpiar media anterior para no saturar disco local
     if (userSessions[from] && userSessions[from].lastMedia && userSessions[from].lastMedia.path) {
-      try { fs.unlinkSync(userSessions[from].lastMedia.path); } catch (e) {}
+      const oldPath = userSessions[from].lastMedia.path;
+      if (oldPath !== userSessions[from].imagePath && oldPath !== userSessions[from].docPath) {
+        try { fs.unlinkSync(oldPath); } catch (e) {}
+      }
     }
 
     const buffer = await downloadMediaMessage(msg, 'buffer', {});
@@ -428,7 +434,10 @@ async function handleDocument(msg, from) {
     // 1. Descargar el documento
     // Limpiar media anterior para no saturar disco local
     if (userSessions[from] && userSessions[from].lastMedia && userSessions[from].lastMedia.path) {
-      try { fs.unlinkSync(userSessions[from].lastMedia.path); } catch (e) {}
+      const oldPath = userSessions[from].lastMedia.path;
+      if (oldPath !== userSessions[from].imagePath && oldPath !== userSessions[from].docPath) {
+        try { fs.unlinkSync(oldPath); } catch (e) {}
+      }
     }
 
     const buffer = await downloadMediaMessage(msg, 'buffer', {});
@@ -499,7 +508,29 @@ async function executeForwardMedia(intentDetails, from, msg) {
         
         if (!targetName) throw new Error("No se especificó un destinatario.");
 
-        if (!userSessions[from] || !userSessions[from].lastMedia || !fs.existsSync(userSessions[from].lastMedia.path)) {
+        // Determinar qué archivo reenviar según el estado actual
+        const currentState = getUserState(from);
+        let mediaToForward = null;
+
+        if (currentState === STATE_GEMINI && userSessions[from].imagePath) {
+            mediaToForward = {
+                type: 'image',
+                path: userSessions[from].imagePath,
+                mime: userSessions[from].imageMime,
+                name: userSessions[from].imageName
+            };
+        } else if (currentState === STATE_DOCUMENT && userSessions[from].docPath) {
+             mediaToForward = {
+                type: 'document',
+                path: userSessions[from].docPath,
+                mime: userSessions[from].docMime,
+                name: userSessions[from].docRawName || 'documento.pdf'
+            };
+        } else {
+            mediaToForward = userSessions[from].lastMedia;
+        }
+
+        if (!mediaToForward || !fs.existsSync(mediaToForward.path)) {
             await sendReply(from, `⚠️ No veo ningún archivo multimedia reciente en mi memoria temporal para reenviar a ${targetName}.`, msg);
             return;
         }
@@ -521,22 +552,21 @@ async function executeForwardMedia(intentDetails, from, msg) {
         await sendReply(from, `⏳ Enlazando con ${targetNumber} y preparando paquete de datos...`, msg);
         
         // Cargar el buffer del archivo
-        const media = userSessions[from].lastMedia;
-        const fileBuffer = fs.readFileSync(media.path);
+        const fileBuffer = fs.readFileSync(mediaToForward.path);
         
         let payload = {};
         const caption = attachedMessage ? `*(Vía Zafiro)*\n${attachedMessage}` : `*(Enviado vía Zafiro)*`;
 
-        if (media.type === 'audio') {
-            payload = { audio: fileBuffer, mimetype: media.mime, ptt: true };
+        if (mediaToForward.type === 'audio') {
+            payload = { audio: fileBuffer, mimetype: mediaToForward.mime, ptt: true };
             // Si hay mensaje adjunto, mandarlo primero porque el audio PTT no soporta subtítulo
             if (attachedMessage) {
                 await sock.sendMessage(targetJid, { text: `*(Nota de voz adjunta vía Zafiro)*\n\n${attachedMessage}` });
             }
-        } else if (media.type === 'image') {
-            payload = { image: fileBuffer, mimetype: media.mime, caption: caption };
-        } else if (media.type === 'document') {
-            payload = { document: fileBuffer, mimetype: media.mime, fileName: media.name, caption: caption };
+        } else if (mediaToForward.type === 'image') {
+            payload = { image: fileBuffer, mimetype: mediaToForward.mime, caption: caption };
+        } else if (mediaToForward.type === 'document') {
+            payload = { document: fileBuffer, mimetype: mediaToForward.mime, fileName: mediaToForward.name, caption: caption };
         }
 
         await sock.sendMessage(targetJid, payload);
