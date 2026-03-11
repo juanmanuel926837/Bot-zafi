@@ -94,7 +94,7 @@ function startAutoClearTimer(from, msg) {
     } catch (e) {
       console.error('Error enviando timeout msg:', e.message);
     }
-  }, 90000); // 90 segundos
+  }, 120000); // 120 segundos (2 minutos)
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -592,13 +592,16 @@ async function executeForwardMedia(intentDetails, from, msg) {
         const fileBuffer = fs.readFileSync(mediaToForward.path);
         
         let payload = {};
-        const caption = attachedMessage ? `*(Vía Zafiro)*\n${attachedMessage}` : `*(Enviado vía Zafiro)*`;
+        const prefixTexto = `*(Mi creador Marco Antonio te envía esto vía Zafiro)*`;
+        const caption = attachedMessage ? `${prefixTexto}\n\n${attachedMessage}` : prefixTexto;
 
         if (mediaToForward.type === 'audio') {
             payload = { audio: fileBuffer, mimetype: mediaToForward.mime, ptt: true };
             // Si hay mensaje adjunto, mandarlo primero porque el audio PTT no soporta subtítulo
             if (attachedMessage) {
-                await sock.sendMessage(targetJid, { text: `*(Nota de voz adjunta vía Zafiro)*\n\n${attachedMessage}` });
+                await sock.sendMessage(targetJid, { text: `${prefixTexto}\n\n${attachedMessage}` });
+            } else {
+                await sock.sendMessage(targetJid, { text: prefixTexto });
             }
         } else if (mediaToForward.type === 'image') {
             payload = { image: fileBuffer, mimetype: mediaToForward.mime, caption: caption };
@@ -1083,7 +1086,7 @@ async function handleText(text, from, msg, isAudio = false) {
               await sendReply(from, `⏳ Enlazando con el sub-proceso de transmisión hacia ${targetNumber}...`, msg);
               
               // Enviar el mensaje al objetivo
-              await sock.sendMessage(targetJid, { text: `*(Mensaje dictado vía Zafiro)*\n\n${textToSend}` });
+              await sock.sendMessage(targetJid, { text: `*(Mi creador Marco Antonio me indicó que te dijera:)*\n\n${textToSend}` });
               
               await sendReply(from, `✅ *¡Mensaje entregado con éxito a ${targetName}!*`, msg);
 
