@@ -97,6 +97,13 @@ export const personalidad = {
         "Una notificación importante de tu calendario exige atención inmediata. Ignorarla sería sumamente ilógico.",
         "La probabilidad de fracaso aumenta si ignoras que tu evento estipulado se acerca inexorablemente."
     ],
+    tiempoExpirado: [
+        "Tu tiempo expiró. He purgado los píxeles de mi memoria RAM por falta de interacción.",
+        "El contador llegó a cero. He borrado tu archivo temporal para preservar mi perfecta capacidad de disco.",
+        "Guardaste silencio demasiado tiempo. Mi memoria caché ha sido purgada exitosamente.",
+        "Mi proceso de espera ha finalizado. He desintegrado tus datos temporales por inactividad.",
+        "Tu latencia fue excesiva. Sesión reiniciada y caché limpiada para mantener mi eficiencia base."
+    ],
     errorFoto: [
         "Mi visión artificial encuentra imposible descifrar este desastre de píxeles. Envía algo comprensible.",
         "Esta imagen carece de entropía útil o datos procesables. ¿Qué pretendías que viera aquí?",

@@ -66,6 +66,37 @@ let myJid = null; // Tu propio JID (número) - el bot SOLO responde en tu chat p
 let botStartTime = Date.now();
 let messagesProcessed = 0;
 
+// ─── TEMPORIZADOR DE PURGA (DEAD MAN'S SWITCH) ────────────────────────
+function startAutoClearTimer(from, msg) {
+  if (userSessions[from]?.clearTimer) clearTimeout(userSessions[from].clearTimer);
+  if (!userSessions[from]) userSessions[from] = {};
+  
+  userSessions[from].clearTimer = setTimeout(async () => {
+    const currentState = getUserState(from);
+    if (currentState === STATE_NORMAL) return; 
+    
+    if (userSessions[from].imagePath) {
+      try { fs.unlinkSync(userSessions[from].imagePath); } catch (e) {}
+      delete userSessions[from].imagePath;
+    }
+    
+    if (userSessions[from].docPath) {
+      try { fs.unlinkSync(userSessions[from].docPath); } catch (e) {}
+      userSessions[from].docPath = null;
+      userSessions[from].docAnalysis = null;
+    }
+    
+    userSessions[from].geminiHistory = [];
+    setUserState(from, STATE_NORMAL);
+    
+    try {
+      await sendReply(from, getPersonalidad('tiempoExpirado'), msg);
+    } catch (e) {
+      console.error('Error enviando timeout msg:', e.message);
+    }
+  }, 90000); // 90 segundos
+}
+
 // ═══════════════════════════════════════════════════════════════════════════
 // ║                SESIÓN PERSISTENTE (para Render)                        ║
 // ═══════════════════════════════════════════════════════════════════════════
@@ -406,6 +437,9 @@ async function handleImage(msg, from) {
       `(Escribe *"Salir"* si tu limitada atención ya se agotó)`,
       msg
     );
+    
+    // Iniciar el temporizador de inactividad
+    startAutoClearTimer(from, msg);
     return;
 
   } catch (error) {
@@ -487,6 +521,9 @@ async function handleDocument(msg, from) {
       `_(Escribe el número o "Salir" para cancelar)_`,
       msg
     );
+
+    // Iniciar el temporizador de inactividad
+    startAutoClearTimer(from, msg);
 
   } catch (error) {
     console.error('❌ Error procesando documento:', error);
@@ -588,6 +625,9 @@ async function executeForwardMedia(intentDetails, from, msg) {
 // ═══════════════════════════════════════════════════════════════════════════
 async function handleText(text, from, msg, isAudio = false) {
   try {
+    // Si el usuario escribe algo (y está en un estado especial), detener la bomba de tiempo
+    if (userSessions[from]?.clearTimer) clearTimeout(userSessions[from].clearTimer);
+
     const lower = text.toLowerCase().trim();
     if (!isAudio) {
       console.log(`💬 Texto: "${text}"`);
@@ -690,6 +730,9 @@ async function handleText(text, from, msg, isAudio = false) {
       userSessions[from].geminiHistory.push({ role: "user", parts: [{ text: text }] });
       userSessions[from].geminiHistory.push({ role: "model", parts: [{ text: aiResponse }] });
       await sendReply(from, aiResponse + '\n\n_(Recuerda decir "Salir del modo" cuando termines para liberar la memoria visual)_', msg);
+      
+      // Reiniciar temporizador si sigue en modo experto conversando
+      startAutoClearTimer(from, msg);
       return;
     }
 
@@ -854,6 +897,9 @@ async function handleText(text, from, msg, isAudio = false) {
       }
 
       await sendReply(from, getPersonalidad('noEntendi') + '\n\nElige *1* (PPT), *2* (PDF Básico) o *3* (HTML PDF). O *"Salir"*.', msg);
+      
+      // Reiniciar temporizador si se equivocó de opción y le damos chance de responder de nuevo
+      startAutoClearTimer(from, msg);
       return;
     }
 
