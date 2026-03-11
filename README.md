@@ -8,22 +8,22 @@ Este proyecto está diseñado para funcionar en la capa gratuita (Free Tier) de 
 
 ## 🎯 Capacidades Principales (Features)
 
-1. **Agendador de Google Calendar por Voz y Texto**
+1. **Agendador de Google Calendar y Meet por Voz y Texto**
    * Transcribe mensajes de audio al instante usando **Groq Whisper**.
-   * Analiza la intención del usuario usando **Llama 3.3 70B** para extraer Título, Fecha y Hora.
-   * Crea automáticamente el evento en Google Calendar y devuelve el enlace de confirmación.
-   * **[NUEVO] Alertas Activas:** Un *CronJob* escanea tu agenda en silencio cada 15 minutos; si tienes una cita próxima, te alertará automáticamente enviándote un WhatsApp al celular.
+   * Analiza la intención del usuario usando **Llama 3.3 70B** para extraer Título, Fecha, Hora y necesidad de videollamada.
+   * Crea automáticamente el evento en Google Calendar y si lo pides, incluye enlace de **Google Meet**.
+   * **Alertas Activas:** Un *CronJob* escanea tu agenda en silencio cada 15 minutos; si tienes una cita próxima, te alertará automáticamente enviándote un WhatsApp al celular.
 
 2. **Visión IA (Gemini Vision)**
    * Lee cualquier imagen enviada (afiches, invitaciones, fotos).
    * Si la imagen contiene un evento, propone agendarlo.
    * Si no es un evento, entra en modo conversacional recordando la imagen para que puedas pedirle traducciones o resúmenes ("Modo IA").
 
-3. **Análisis de PDFs y Generación de Documentos**
-   * Al recibir un PDF, extrae el texto localmente (usando `pdf2json`).
+3. **Análisis de PDFs, Generación de Documentos y Google Drive**
+   * Al recibir un PDF o archivo, extrae el texto localmente.
    * Llama a Gemini para encontrar los puntos clave y conclusiones del documento.
-   * Te permite elegir entre generar un **PowerPoint (.pptx)** o un **Informe Ejecutivo (.pdf)**.
-   * Te envía el nuevo archivo directamente por WhatsApp, listo para descargar.
+   * Te permite elegir entre generar un **PowerPoint (.pptx)**, un **Informe PDF (.pdf)** o subir el archivo original a **Google Drive**.
+   * Te envía el nuevo archivo o el enlace a tu nube directamente por WhatsApp.
 
 4. **Radar de Inteligencia Artificial (News Digest)**
    * Escanea feeds RSS de Google News (Inglés y Español) sobre herramientas de inteligencia artificial.
@@ -72,10 +72,10 @@ Si envías cualquier mensaje desde tu número, puedes dictar estas órdenes en c
 * **Capturas de eventos:** Si te pasan un pantallazo de un Webinar o un Ticket, mándaselo a Zafiro. Él lo leerá y agendará el evento si lo considera necesario.
 * **Consultas sobre imágenes:** Manda una foto en otro idioma o de un documento. Zafiro te dirá *"No parece un evento... ¿Qué quieres hacer?"*. A partir de ahí, responde por audio o texto: *"Tradúcemelo"* o *"Dame un resumen"*.
 
-### 3. Procesar Documentos PDF
-* Envía un archivo `.pdf` en el formato normal de WhatsApp.
+### 3. Procesar y Respaldar Documentos (PDF, PPT, Google Drive)
+* Envía un archivo `.pdf` o documento en el formato normal de WhatsApp.
 * Zafiro comenzará a analizarlos.
-* Tras analizarlo, Zafiro te dará dos opciones. Responde **"1"** o **"PowerPoint"** para recibir diapositivas automáticas basadas en el texto. Responde **"2"** o **"Informe"** para una versión resumida y formal en PDF. Todo esto es generado y devuelto directamente en el mismo chat.
+* Tras analizarlo, Zafiro te dará opciones. Responde **"1"** para recibir un PowerPoint basado en el texto, **"2"** o **"3"** para informes PDF, o **"4"** (o escribe "Súbelo al drive") para respaldar ese documento directamente en tu cuenta de **Google Drive** y recibir el enlace público web.
 
 ### 4. Consultar el Radar de Inteligencia Artificial
 * Durante el día, Zafiro te hablará automáticamente en sus horarios programados con el resumen mundial.
