@@ -788,7 +788,7 @@ async function handleText(text, from, msg, isAudio = false) {
             fileName: fileName
           }, { quoted: msg });
           try { fs.unlinkSync(filePath); } catch (e) { }
-          await sendReply(from, getPersonalidad('tareaCompleta') + '\n\n*1️⃣* PPT  |  *2️⃣* PDF Básico | *3️⃣* PDF Profesional HTML |  *"Salir"*', msg);
+          await sendReply(from, getPersonalidad('tareaCompleta') + '\n\n_(Envíame otro PDF si necesitas procesar otro documento)_', msg);
           if (docPath) { try { fs.unlinkSync(docPath); } catch (e) { } }
           setUserDocData(from, null);
           setUserState(from, STATE_NORMAL);
@@ -814,7 +814,7 @@ async function handleText(text, from, msg, isAudio = false) {
             fileName: fileName
           }, { quoted: msg });
           try { fs.unlinkSync(filePath); } catch (e) { }
-          await sendReply(from, getPersonalidad('tareaCompleta') + '\n\n*1️⃣* PPT  |  *2️⃣* PDF Básico | *3️⃣* PDF Profesional HTML |  *"Salir"*', msg);
+          await sendReply(from, getPersonalidad('tareaCompleta') + '\n\n_(Envíame otro PDF si necesitas procesar otro documento)_', msg);
           if (docPath) { try { fs.unlinkSync(docPath); } catch (e) { } }
           setUserDocData(from, null);
           setUserState(from, STATE_NORMAL);
@@ -841,7 +841,7 @@ async function handleText(text, from, msg, isAudio = false) {
             fileName: fileName
           }, { quoted: msg });
           try { fs.unlinkSync(filePath); } catch (e) { }
-          await sendReply(from, getPersonalidad('tareaCompleta') + '\n\n*1️⃣* PPT  |  *2️⃣* PDF Básico | *3️⃣* PDF Profesional HTML |  *"Salir"*', msg);
+          await sendReply(from, getPersonalidad('tareaCompleta') + '\n\n_(Envíame otro PDF si necesitas procesar otro documento)_', msg);
           if (docPath) { try { fs.unlinkSync(docPath); } catch (e) { } }
           setUserDocData(from, null);
           setUserState(from, STATE_NORMAL);
