@@ -301,6 +301,14 @@ async function handleAudio(msg, from) {
     tmpPath = path.join(tmpDir, `audio_${Date.now()}.ogg`);
     fs.writeFileSync(tmpPath, buffer);
 
+    // Mover asignación de lastMedia AQUÍ para garantizar seguimiento incluso si la API falla
+    if (!userSessions[from]) userSessions[from] = {};
+    userSessions[from].lastMedia = {
+        type: 'audio',
+        path: tmpPath,
+        mime: 'audio/ogg'
+    };
+
     // 3. Transcribir con Whisper
     const transcription = await transcribeAudio(tmpPath);
 
@@ -311,14 +319,6 @@ async function handleAudio(msg, from) {
 
     // Responder solo con la confirmación de lo que se escuchó
     await sendReply(from, `📝 *Escuché:* "${transcription}"`, msg);
-
-    // Guardar referencia para posible reenvío
-    if (!userSessions[from]) userSessions[from] = {};
-    userSessions[from].lastMedia = {
-        type: 'audio',
-        path: tmpPath,
-        mime: 'audio/ogg'
-    };
 
     // 4. Pasar a procesamiento de texto normal
     await handleText(transcription, from, msg, true);
@@ -367,6 +367,15 @@ async function handleImage(msg, from) {
     tmpPath = path.join(tmpDir, `img_${Date.now()}.${ext}`);
     fs.writeFileSync(tmpPath, buffer);
 
+    if (!userSessions[from]) userSessions[from] = {};
+    userSessions[from].imageName = `imagen_${Date.now()}.${ext}`;
+    userSessions[from].lastMedia = {
+        type: 'image',
+        path: tmpPath,
+        mime: mime,
+        name: userSessions[from].imageName
+    };
+
     // 2. Extraer Texto con Gemini Vision
     const extractedText = await analyzeImageWithGemini(tmpPath, mime);
 
@@ -382,14 +391,6 @@ async function handleImage(msg, from) {
     // Guardar contexto para Drive y Reenvío
     userSessions[from].imagePath = tmpPath;
     userSessions[from].imageMime = mime;
-    userSessions[from].imageName = `imagen_${Date.now()}.${ext}`;
-
-    userSessions[from].lastMedia = {
-        type: 'image',
-        path: tmpPath,
-        mime: mime,
-        name: userSessions[from].imageName
-    };
 
     await sendReply(from,
       `📸 *Mi escaneo revela lo siguiente:*\n\n"${extractedText}"\n\n` +
@@ -404,7 +405,7 @@ async function handleImage(msg, from) {
   } catch (error) {
     console.error('❌ Error procesando imagen:', error);
     await sendReply(from, '❌ Error al procesar tu imagen.', msg);
-    if (tmpPath) { try { fs.unlinkSync(tmpPath); } catch (e) { /* ignore */ } }
+    // Ya no limpiamos tmpPath en el catch para no crear inconsistencias en lastMedia
   } finally {
     // Ya no limpiamos tmp aquí porque podríamos necesitarlo para Drive. Lo limpiaremos al salir del estado.
   }
@@ -449,21 +450,22 @@ async function handleDocument(msg, from) {
     tmpPath = path.join(tmpDir, fileName);
     fs.writeFileSync(tmpPath, buffer);
 
-    // 3. Analizar con Gemini
-    const analysis = await analyzePDFWithGemini(tmpPath);
-
-    // 4. Guardar análisis y cambiar estado, incluyendo datos para Drive y reenvío
-    setUserDocData(from, analysis, tmpPath);
+    if (!userSessions[from]) userSessions[from] = {};
     userSessions[from].docMime = docMsg.mimetype || 'application/pdf';
     userSessions[from].docRawName = rawName;
-    setUserState(from, STATE_DOCUMENT);
-
     userSessions[from].lastMedia = {
         type: 'document',
         path: tmpPath,
         mime: userSessions[from].docMime,
         name: rawName
     };
+
+    // 3. Analizar con Gemini
+    const analysis = await analyzePDFWithGemini(tmpPath);
+
+    // 4. Guardar análisis y cambiar estado, incluyendo datos para Drive y reenvío
+    setUserDocData(from, analysis, tmpPath);
+    setUserState(from, STATE_DOCUMENT);
 
     await sendReply(from,
       `✅ *"${analysis.title}"*\n\n` +
@@ -483,9 +485,7 @@ async function handleDocument(msg, from) {
     setUserState(from, STATE_NORMAL);
     setUserDocData(from, null);
     await sendReply(from, getPersonalidad('errorTecnico'), msg);
-    if (tmpPath) {
-      try { fs.unlinkSync(tmpPath); } catch (e) { /* ignore */ }
-    }
+    // Ya no verificamos ni borramos tmpPath aquí para que lastMedia no sea un puntero roto
   }
 }
 
