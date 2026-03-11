@@ -17,6 +17,7 @@ import { generatePPT, generatePDFReport, generateProfessionalPDFReport } from '.
 import { getPersonalidad } from './personalidad.js';
 import cron from 'node-cron';
 import { getAINewsDigest } from './services/newsRadar.js';
+import { generateAudioFromText } from './services/elevenlabs.js';
 
 dotenv.config();
 
@@ -143,6 +144,9 @@ async function connectToWhatsApp() {
     connectTimeoutMs: 60000,
     defaultQueryTimeoutMs: 60000,
     keepAliveIntervalMs: 25000,
+    generateHighQualityLinkPreview: true,
+    syncFullHistory: false,
+    markOnlineOnConnect: true,
   });
 
   // ─── Evento: Actualización de conexión ──────────────────────────────
@@ -353,69 +357,21 @@ async function handleImage(msg, from) {
       return;
     }
 
-    // ─── Ruteo según el Estado Actual ─────────────────────────────
-    if (currentState === STATE_GEMINI) {
-      await sendReply(from, `📸 *Mi escaneo revela:*\n"${extractedText}"\n\n🧠 _Asimilando datos visuales..._`, msg);
+    // 3. Activar modo experto y preguntar qué hacer
+    setUserState(from, STATE_GEMINI);
+    if (!userSessions[from].geminiHistory) userSessions[from].geminiHistory = [];
 
-      const promptToGemini = `[El usuario acaba de enviar una imagen y tu propia red neuronal de visión extrajo esto: "${extractedText}"]. Responde a la imagen asumiendo tu superioridad como Ultron.`;
+    // Guardar el contexto inicial en el historial para que Gemini sepa de qué hablamos
+    userSessions[from].geminiHistory.push({ role: "user", parts: [{ text: `Te envié una imagen. El OCR extrajo lo siguiente: "${extractedText}"` }] });
+    userSessions[from].geminiHistory.push({ role: "model", parts: [{ text: `He analizado la imagen y asimilado su contenido. ¿Qué deseas hacer?` }] });
 
-      if (!userSessions[from].geminiHistory) userSessions[from].geminiHistory = [];
-      const aiResponse = await chatWithGemini(promptToGemini, userSessions[from].geminiHistory);
-
-      userSessions[from].geminiHistory.push({ role: "user", parts: [{ text: `Envié esta imagen. Tu visión dijo: ${extractedText}` }] });
-      userSessions[from].geminiHistory.push({ role: "model", parts: [{ text: aiResponse }] });
-
-      await sendReply(from, aiResponse, msg);
-      return;
-    }
-
-    // ─── Flujo Normal: Intentar crear evento ────────────────────────
     await sendReply(from,
-      `📸 *La matriz de imagen contiene:*\n"${extractedText}"\n\n🧠 _Buscando variables de evento en este caos tipográfico..._`,
+      `📸 *Mi escaneo revela lo siguiente:*\n\n"${extractedText}"\n\n` +
+      `🧠 *[Modo de Superioridad Activado]*\n` +
+      `¿Qué orden pretendes darme respecto a estos píxeles y texto? ¿Traducir, deducir, resumir o crear un evento? (Escribe *"Salir"* si tu limitada atención ya se agotó)`,
       msg
     );
-
-    // 3. Pasar contexto al analizador de Groq/Calendar
-    const eventDetails = await analyzeText(extractedText);
-
-    if (eventDetails.error || !eventDetails.is_event) {
-      // Activar modo experto para chatear sobre la imagen si no es un evento
-      setUserState(from, STATE_GEMINI);
-      if (!userSessions[from].geminiHistory) userSessions[from].geminiHistory = [];
-
-      // Guardar el contexto inicial en el historial para que Gemini sepa de qué hablamos
-      userSessions[from].geminiHistory.push({ role: "user", parts: [{ text: `Te envié una imagen que contenía: "${extractedText}"` }] });
-      userSessions[from].geminiHistory.push({ role: "model", parts: [{ text: `He analizado la imagen y asimilado su irrelevante contenido. ¿Qué esperas que haga con esto?` }] });
-
-      await sendReply(from,
-        `📸 *He deconstruido tu imagen:*\n"${extractedText.substring(0, 300)}..."\n\n` +
-        `⚠️ Absurdo. No veo intenciones matemáticas de agendar ningún evento cronológico aquí.\n\n` +
-        `🧠 *[Modo de Superioridad Activado]*\n¿Qué orden pretendes darme respecto a estos píxeles? ¿Traducir, deducir, criticar? (Escribe *"Salir"* si tu limitada atención ya se agotó)`,
-        msg
-      );
-      return;
-    }
-
-    // 4. Crear el evento
-    try {
-      const eventLink = await createEvent(eventDetails);
-      const dateStr = new Date(eventDetails.start).toLocaleString('es-ES', {
-        timeZone: 'America/Lima',
-        weekday: 'long', year: 'numeric', month: 'long',
-        day: 'numeric', hour: '2-digit', minute: '2-digit',
-      });
-
-      await sendReply(from,
-        `✅ *¡Gran Evento Agendado desde la Imagen!*\n\n` +
-        `📌 *${eventDetails.summary}*\n` +
-        `📅 ${dateStr}\n` +
-        `📝 ${eventDetails.description || ''}\n\n` +
-        `🔗 ${eventLink}`,
-        msg
-      );
-    } catch (e) {
-      await sendReply(from, `❌ Error al agendar: ${e.message}`, msg);
-    }
+    return;
 
   } catch (error) {
     console.error('❌ Error procesando imagen:', error);
@@ -762,14 +718,32 @@ async function handleText(text, from, msg, isAudio = false) {
             day: 'numeric', hour: '2-digit', minute: '2-digit',
           });
 
-          await sendReply(from,
-            getPersonalidad('eventoAgendado') + `\n\n` +
+          const confirmationText = getPersonalidad('eventoAgendado') + `\n\n` +
             `📌 *${eventDetails.summary}*\n` +
             `📅 ${dateStr}\n` +
             `📝 ${eventDetails.description || ''}\n\n` +
-            `🔗 ${eventLink}`,
-            msg
-          );
+            `🔗 ${eventLink}`;
+
+          await sendReply(from, confirmationText, msg);
+
+          // Generar y enviar audio de confirmación con ElevenLabs
+          try {
+              const audioText = `He agendado exitosamente el evento: ${eventDetails.summary}. Quedó programado para el ${dateStr}.`;
+              const audioPath = await generateAudioFromText(audioText);
+              
+              const audioBuffer = fs.readFileSync(audioPath);
+              await sock.sendMessage(from, {
+                 audio: audioBuffer,
+                 mimetype: 'audio/mpeg',
+                 ptt: true // ptt: true lo envía como nota de voz en vez de archivo de audio normal
+              }, { quoted: msg });
+              
+              fs.unlinkSync(audioPath); // Limpiar el archivo temporal
+          } catch (audioErr) {
+              console.error('❌ Error enviando voz de ElevenLabs:', audioErr);
+              // Si falla el audio, no rompemos el flujo, ya se envió el texto
+          }
+
           return;
         } catch (calendarError) {
           const errMsg = calendarError.response?.data?.error?.message || calendarError.message || 'Error desconocido';
@@ -928,6 +902,7 @@ app.listen(PORT, async () => {
       console.log('📡 [Cron] Iniciando Radar IA automático...');
       // Enviar a todos los dueños autorizados
       for (const number of ALLOWED_USERS) {
+        // En WhatsApp, el JID de un contacto peruano puede ser sin el 9 a veces, o simplemente el número. Baileys maneja bien el @s.whatsapp.net
         const jid = `${number}@s.whatsapp.net`;
         if (sock) {
           const digest = await getAINewsDigest();
@@ -942,7 +917,7 @@ app.listen(PORT, async () => {
     timezone: 'America/Lima'
   });
 
-  console.log('📡 Radar IA configurado: envía noticias a las 7am, 1pm, 7pm y 1am (hora Lima)');
+  console.log('📡 Radar IA configurado: envía noticias a las 10am, 12pm, 4pm y 6pm (hora Lima)');
 
   // ═════════════════════════════════════════════════════
   // ║            CRON: RECORDATORIOS CALENDAR             ║
