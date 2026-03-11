@@ -838,7 +838,13 @@ async function handleText(text, from, msg, isAudio = false) {
       if (intentDetails.intent === 'add_contact') {
          try {
              const name = intentDetails.contactName || 'Desconocido';
-             const number = intentDetails.contactNumber || 'Sin número';
+             let number = intentDetails.contactNumber || 'Sin número';
+             
+             // Auto-agregar +51 si el usuario no dijo el código de país
+             if (number !== 'Sin número' && !number.startsWith('+')) {
+                 number = '+51' + number.replace(/[^0-9]/g, '');
+             }
+             
              await sendReply(from, `⏳ *Guardando nuevo aliado en la base de datos...*\n🧑 Nombre: ${name}\n📱 Número: ${number}`, msg);
              
              const { addContact } = await import('./services/sheets.js');
@@ -853,8 +859,6 @@ async function handleText(text, from, msg, isAudio = false) {
                  await sendReply(from, `❌ Falla crítica en mi memoria externa (Sheets): ${errMsg}`, msg);
              }
          }
-         return;
-      }
 
       // --- ESCENARIO 3: ENVIAR MENSAJE A CONTACTO ---
       if (intentDetails.intent === 'send_message_to_contact') {
@@ -897,6 +901,7 @@ async function handleText(text, from, msg, isAudio = false) {
       }
       
       // Si el intent es "none" pasará abajo al chat libre.
+    }
     }
 
     // ─── Chat con IA Rápida ────────────────────────────────────────
