@@ -91,6 +91,7 @@ Zafiro usa tu carpeta de Drive para auto-generar un archivo Excel maestro llamad
 * **Reenvío de Multimedia (Forwarding):** Manda cualquier Foto, Documento o Nota de Voz a Zafiro. Luego, en los siguientes 2 minutos envíale un comando: *"Pásale este audio a Mark"*. Zafiro enviará el peso completo del multimedia al destino.
 * **Auto-registro Drive:** Todo archivo o imagen que pidas subir a Google Drive dejará su link permanentemente registrado en la segunda pestaña *"Archivos Subidos"* de tu Excel.
 * **Guardar en Subcarpetas (Drive):** Puedes decirle a Zafiro: *"Guardar en Drive en la carpeta Fotos de Viaje"* o simplemente *"drive llamada Fotos de Viaje"*. Zafiro buscará si existe esa carpeta dentro del directorio raíz, y si no, la creará dinámicamente. El nombre se extrae de forma inteligente descartando palabras como "llamada" o "llamado".
+* **Crear Carpeta Vacía:** Únicamente escribe o dicta *"Crea una carpeta llamada Recibos 2025"* y Zafiro la creará inmediatamente dentro de tu carpeta raíz de Drive, devolviendo el enlace directo para abrirla.
 
 ### 6. Chat Avanzado y Comandos Especiales
 * **Temporizador de Hombre Muerto (Auto-Limpieza):** Por seguridad e integridad del servidor, todo archivo y sesión iniciada tiene un *Dead Man's Switch* de 2 minutos (120 segundos). Si envías una foto o documento y no hablas en ese lapso, el sistema purgará su propia memoria RAM y borrará tu archivo del disco duro para que no existan cuellos de botella ni fugas de datos.
