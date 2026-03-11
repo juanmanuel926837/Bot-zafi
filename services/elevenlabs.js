@@ -47,7 +47,18 @@ export async function generateAudioFromText(text, voiceId = DEFAULT_VOICE_ID) {
         return filePath;
 
     } catch (error) {
-        console.error('❌ Error generando audio con ElevenLabs:', error?.response?.data || error.message);
+        let errorData = error.message;
+        if (error.response && error.response.data) {
+            try {
+                // Convertir el buffer de error a texto legible
+                const bufferText = Buffer.from(error.response.data).toString('utf8');
+                const parsed = JSON.parse(bufferText);
+                errorData = JSON.stringify(parsed, null, 2);
+            } catch (e) {
+                errorData = error.response.data.toString();
+            }
+        }
+        console.error('❌ Error generando audio con ElevenLabs:', errorData);
         throw new Error('Error en ElevenLabs API');
     }
 }
