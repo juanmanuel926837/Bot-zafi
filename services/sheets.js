@@ -76,7 +76,7 @@ async function getOrCreateContactsSheet() {
         // 4. Ahora añadir cabeceras con los nombres FINALES de las hojas 
         await sheets.spreadsheets.values.update({
             spreadsheetId: spreadsheetId,
-            range: "'Contactos'!A1:B1",
+            range: "Contactos!A1:B1",
             valueInputOption: 'USER_ENTERED',
             requestBody: {
                 values: [['Nombre', 'Número de Teléfono']]
@@ -86,7 +86,7 @@ async function getOrCreateContactsSheet() {
         // 5. Añadir cabeceras a "Archivos Subidos"
         await sheets.spreadsheets.values.update({
             spreadsheetId: spreadsheetId,
-            range: "'Archivos Subidos'!A1:C1", 
+            range: "Archivos Subidos!A1:C1", 
             valueInputOption: 'USER_ENTERED',
             requestBody: {
                 values: [['Nombre del Archivo', 'Enlace Google Drive', 'Fecha de Subida']]
@@ -116,7 +116,7 @@ export async function addContact(name, number) {
 
         await sheets.spreadsheets.values.append({
             spreadsheetId: spreadsheetId,
-            range: "'Contactos'!A:B", // Busca la última fila vacía en la pestaña Contactos
+            range: "Contactos!A:B", // Busca la última fila vacía en la pestaña Contactos
             valueInputOption: 'USER_ENTERED',
             insertDataOption: 'INSERT_ROWS',
             requestBody: {
@@ -142,7 +142,7 @@ export async function getContactNumber(searchName) {
         
         const response = await sheets.spreadsheets.values.get({
             spreadsheetId: spreadsheetId,
-            range: "'Contactos'!A:B", // Traer todos los datos con la pestaña explícita
+            range: "Contactos!A:B", // Traer todos los datos con la pestaña explícita
         });
 
         const rows = response.data.values;
@@ -188,7 +188,7 @@ export async function logUploadedFile(fileName, driveLink) {
 
         await sheets.spreadsheets.values.append({
             spreadsheetId: spreadsheetId,
-            range: "'Archivos Subidos'!A:C", // Busca la última fila vacía
+            range: "Archivos Subidos!A:C", // Busca la última fila vacía
             valueInputOption: 'USER_ENTERED',
             insertDataOption: 'INSERT_ROWS',
             requestBody: {
