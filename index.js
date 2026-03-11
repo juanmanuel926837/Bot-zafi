@@ -464,7 +464,7 @@ async function handleText(text, from, msg, isAudio = false) {
 
       // Interceptar mensajes sin sentido (muy cortos o puros emojis)
       const clearText = text.replace(/[\u{1F600}-\u{1F64F}\u{1F300}-\u{1F5FF}\u{1F680}-\u{1F6FF}\u{1F700}-\u{1F77F}\u{1F780}-\u{1F7FF}\u{1F800}-\u{1F8FF}\u{1F900}-\u{1F9FF}\u{1FA00}-\u{1FA6F}\u{1FA70}-\u{1FAFF}\u{1FAB0}-\u{1FABF}\u{1FAC0}-\u{1FACF}\u{1FAD0}-\u{1FADF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/gu, '').trim();
-      if (clearText.length < 2 && !['1', '2', '3'].includes(lower)) {
+      if (clearText.length < 2 && !['1', '2', '3', '4'].includes(lower)) {
         await sendReply(from, getPersonalidad('mensajeCorto'), msg);
         return;
       }
