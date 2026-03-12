@@ -1048,7 +1048,8 @@ async function handleText(text, from, msg, isAudio = false) {
     } else {
       // Normalizar acentos para que "envíale" matchee con "envi", "reunión" con "reunion", etc.
       const lowerNorm = lower.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-      const eventKeywords = ['agend', 'cita', 'reunion', 'evento', 'recorda', 'recuerda', 'programa', 'contact', 'agrega', 'guardar numero', 'manda', 'envi', 'mensaje a', 'escribe a', 'pasa', 'reenvia', 'transfiere', 'crea carpeta', 'crear carpeta', 'nueva carpeta'];
+      const eventKeywords = ['agend', 'cita', 'reunion', 'evento', 'recorda', 'recuerda', 'programa', 'contact', 'agrega', 'guardar numero', 'manda', 'envi', 'mensaje a', 'escribe a', 'pasa', 'reenvia', 'transfiere', 'crea carpeta', 'crear carpeta', 'nueva carpeta',
+        'clima', 'tiempo', 'temperatura', 'lluvia', 'llueve', 'calor', 'frio', 'frig', 'nevar', 'nieve', 'pronostico', 'meteorolog', 'humedad', 'viento'];
       if (eventKeywords.some(kw => lowerNorm.includes(kw))) {
         isEventIntent = true;
       }
@@ -1190,7 +1191,11 @@ async function handleText(text, from, msg, isAudio = false) {
       // --- ESCENARIO 7: CLIMA ---
       if (intentDetails.intent === 'weather') {
           try {
-              const city = intentDetails.cityName || 'Lima';
+              const city = intentDetails.cityName;
+              if (!city || city.trim() === '') {
+                  await sendReply(from, '🌍 *¿De qué ciudad quieres el clima?*\n\nEscribe por ejemplo:\n_"clima de Puno"_, _"temperatura en Cusco"_, _"va a llover en Lima"_', msg);
+                  return;
+              }
               await sendReply(from, `⚡ *Consultando datos meteorológicos en tiempo real para "${city}"...*`, msg);
               const weatherMsg = await getWeatherForCity(city);
               await sendReply(from, weatherMsg, msg);
