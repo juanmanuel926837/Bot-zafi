@@ -386,9 +386,17 @@ async function handleAudio(msg, from) {
 async function handleImage(msg, from) {
   let tmpPath = null;
   try {
-    const currentState = getUserState(from);
+    // Si ya está procesando algo, no interrumpir
+    if (getUserState(from) === STATE_PROCESSING) {
+      await sendReply(from, '⏳ *Todavía estoy analizando tu archivo anterior.* Espera un momento.', msg);
+      return;
+    }
+
     console.log('🖼️ Procesando imagen con Gemini...');
-    await sendReply(from, getPersonalidad('recibeFoto'), msg);
+
+    // 🔒 Bloquear mientras analiza
+    setUserState(from, STATE_PROCESSING);
+    await sendReply(from, getPersonalidad('recibeFoto') + '\n\n_⏳ Analizando imagen con IA... Un momento._', msg);
 
     // 1. Descargar imagen
     // Limpiar media anterior para no saturar disco local
@@ -401,6 +409,7 @@ async function handleImage(msg, from) {
 
     const buffer = await downloadMediaMessage(msg, 'buffer', {});
     if (!buffer || buffer.length === 0) {
+      setUserState(from, STATE_NORMAL);
       await sendReply(from, getPersonalidad('errorTecnico'), msg);
       return;
     }
@@ -425,6 +434,8 @@ async function handleImage(msg, from) {
     const extractedText = await analyzeImageWithGemini(tmpPath, mime);
 
     if (!extractedText) {
+      setUserState(from, STATE_NORMAL);
+      if (tmpPath) { try { fs.unlinkSync(tmpPath); } catch (e) {} }
       await sendReply(from, getPersonalidad('errorFoto'), msg);
       return;
     }
@@ -452,10 +463,9 @@ async function handleImage(msg, from) {
 
   } catch (error) {
     console.error('❌ Error procesando imagen:', error);
-    await sendReply(from, '❌ Error al procesar tu imagen.', msg);
-    // Ya no limpiamos tmpPath en el catch para no crear inconsistencias en lastMedia
-  } finally {
-    // Ya no limpiamos tmp aquí porque podríamos necesitarlo para Drive. Lo limpiaremos al salir del estado.
+    setUserState(from, STATE_NORMAL);
+    if (tmpPath) { try { fs.unlinkSync(tmpPath); } catch (e) {} }
+    await sendReply(from, '❌ Error al procesar tu imagen. Intenta de nuevo.', msg);
   }
 }
 
