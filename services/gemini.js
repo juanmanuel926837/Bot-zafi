@@ -374,6 +374,13 @@ Si el usuario pide crear una carpeta (vacía) en Google Drive.
   "folderName": "Nombre exacto de la carpeta a crear"
 }
 
+Escenario 7: Consultar el Clima
+Si el usuario pregunta por el clima, temperatura, lluvia, tiempo meteorológico de cualquier ciudad o lugar.
+{
+  "intent": "weather",
+  "cityName": "Nombre de la ciudad en español tal como lo dijo el usuario"
+}
+
 Reglas:
 - Fechas relativas a ISO8601. Duración evento: 1 hora.
 - Número de teléfono: déjalo exactamente como lo dictan.

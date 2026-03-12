@@ -19,6 +19,7 @@ import { getPersonalidad } from './personalidad.js';
 import cron from 'node-cron';
 import { getAINewsDigest } from './services/newsRadar.js';
 import { uploadFileToDrive } from './services/drive.js';
+import { getWeatherForCity } from './services/weather.js';
 
 dotenv.config();
 
@@ -1182,6 +1183,19 @@ async function handleText(text, from, msg, isAudio = false) {
               } else {
                   await sendReply(from, `❌ Error creando carpeta en Drive: ${errMsg}`, msg);
               }
+          }
+          return;
+      }
+
+      // --- ESCENARIO 7: CLIMA ---
+      if (intentDetails.intent === 'weather') {
+          try {
+              const city = intentDetails.cityName || 'Lima';
+              await sendReply(from, `⚡ *Consultando datos meteorológicos en tiempo real para "${city}"...*`, msg);
+              const weatherMsg = await getWeatherForCity(city);
+              await sendReply(from, weatherMsg, msg);
+          } catch (e) {
+              await sendReply(from, `❌ ${e.message}`, msg);
           }
           return;
       }
