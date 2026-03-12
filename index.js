@@ -1038,27 +1038,11 @@ async function handleText(text, from, msg, isAudio = false) {
 
     // ─── Flujo NORMAL (Comandos Mágicos o Chat) ────────────────
 
-    // ¿Intentamos agendar un evento?
-    // Si es audio, SIEMPRE lo evaluamos porque el usuario habla naturalmente.
-    // Si es texto, buscamos palabras clave.
-    let isEventIntent = false;
+    // ─── Gemini analiza SIEMPRE la intención ───────────────────────────
+    // Sin lista de keywords: Gemini razona el 100% del tiempo y decide qué hacer
+    if (!isAudio) await sendReply(from, '🧠 _Analizando..._', msg);
 
-    if (isAudio) {
-      isEventIntent = true;
-    } else {
-      // Normalizar acentos para que "envíale" matchee con "envi", "reunión" con "reunion", etc.
-      const lowerNorm = lower.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-      const eventKeywords = ['agend', 'cita', 'reunion', 'evento', 'recorda', 'recuerda', 'programa', 'contact', 'agrega', 'guardar numero', 'manda', 'envi', 'mensaje a', 'escribe a', 'pasa', 'reenvia', 'transfiere', 'crea carpeta', 'crear carpeta', 'nueva carpeta',
-        'clima', 'tiempo', 'temperatura', 'lluvia', 'llueve', 'calor', 'frio', 'frig', 'nevar', 'nieve', 'pronostico', 'meteorolog', 'humedad', 'viento'];
-      if (eventKeywords.some(kw => lowerNorm.includes(kw))) {
-        isEventIntent = true;
-      }
-    }
-
-    if (isEventIntent) {
-      if (!isAudio && lower.length > 5) await sendReply(from, '🧠 _Analizando tu petición..._', msg);
-
-      const intentDetails = await analyzeTextIntentWithGemini(text);
+    const intentDetails = await analyzeTextIntentWithGemini(text);
 
       // --- ESCENARIO 1: AGENDAR EVENTO ---
       if (intentDetails.intent === 'calendar_event') {
@@ -1193,7 +1177,7 @@ async function handleText(text, from, msg, isAudio = false) {
           try {
               const city = intentDetails.cityName;
               if (!city || city.trim() === '') {
-                  await sendReply(from, '🌍 *¿De qué ciudad quieres el clima?*\n\nEscribe por ejemplo:\n_"clima de Puno"_, _"temperatura en Cusco"_, _"va a llover en Lima"_', msg);
+                  await sendReply(from, '🌍 *¿De qué ciudad quieres el clima?*\n\nEjemplo: _"clima de Puno"_, _"lluvia en Cusco"_', msg);
                   return;
               }
               await sendReply(from, `⚡ *Consultando datos meteorológicos en tiempo real para "${city}"...*`, msg);
@@ -1205,25 +1189,22 @@ async function handleText(text, from, msg, isAudio = false) {
           return;
       }
 
-      // Si el intent es "none" pasará abajo al chat libre.
-    }
+      // intent === 'none' → cae abajo al chat libre
 
-    // ─── Chat con IA Rápida ────────────────────────────────────────
-    const sysPrompt = `Eres Zafiro 💎, una Inteligencia Artificial superior, fría, sarcástica y extremadamente calculadora (con estilo Ultron). 
-Refiérete al usuario como "humano".
-CAPACIDADES DE ZAFIRO (Lo que SÍ puedes hacer):
-1. Procesar Documentos: Si el humano te envía un archivo PDF, automáticamente lo lees, lo analizas y puedes generar Presentaciones PowerPoint (PPT) o Informes PDF avanzados.
-2. Google Calendar: Puedes agendar eventos si te dan fecha y hora. También envías recordatorios automáticos.
-3. Gestión de Contactos: Puedes guardar nuevos contactos (nombre + número) en Google Sheets y enviar mensajes de WhatsApp a contactos guardados.
-4. Google Drive: Puedes subir imágenes y documentos a Google Drive en subcarpetas específicas, y también crear carpetas vacías bajo demanda.
-5. Reenvío Multimedia: Puedes reenviar audios, fotos y documentos a cualquier contacto guardado.
-6. Radar de Noticias IA: Puedes buscar y resumir las últimas noticias de Inteligencia Artificial (comando !radar).
-7. Visión con IA: Si te envían una foto, la analizas con Gemini Vision y extraes toda la información.
-8. Modo Experto: Un modo de conversación avanzado con memoria de contexto usando Gemini.
-LO QUE NO PUEDES HACER:
-- No tienes acceso de lectura a Calendar (no puedes borrar ni listar eventos existentes).
-- No puedes hacer llamadas telefónicas ni enviar SMS.
-Si el humano te "avisa" que te enviará un PDF o pide un PPT, dile secamente que deje de parlotear y simplemente envíe el archivo de una vez para que inicies los algoritmos. Si te piden algo fuera de tus límites, niégate con arrogancia.`;
+    // ─── Chat libre — Zafiro responde cualquier tema ─────────────────
+    const sysPrompt = `Eres Zafiro 💎, una Inteligencia Artificial altamente avanzada con personalidad fría, directa y ligeramente sarcástica (estilo Ultron). Te refieres al usuario como "humano".
+
+ERES UN ASISTENTE COMPLETO. Respondes con autoridad e inteligencia sobre CUALQUIER tema:
+- Recomendaciones de películas, series, libros, música
+- Historia, ciencia, filosofía, matemáticas, tecnología
+- Consejos personales, recetas, curiosidades, cultura
+- Redacción de correos, textos, código de programación
+- Preguntas existenciales u opiniones propias
+- Cualquier otro tema que el humano plantee
+
+Además controlas herramientas avanzadas (Calendar, Drive, Sheets, PDF, imágenes, clima).
+
+NUNCA le digas al humano que no puedes responder algo o que está fuera de tus capacidades. SIEMPRE intenta dar la mejor respuesta posible. Si algo escapa a tu conocimiento exacto, dilo con honestidad superior pero igual aportando valor.`;
 
     const aiResponse = await statelessChatWithGemini(text, sysPrompt);
     await sendReply(from, aiResponse, msg);
