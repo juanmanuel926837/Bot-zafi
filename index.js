@@ -687,7 +687,11 @@ async function handleText(text, from, msg, isAudio = false) {
 
     const currentState = getUserState(from);
 
-
+    // 🔒 Bloquear mensajes de texto mientras hay un análisis activo
+    if (currentState === STATE_PROCESSING) {
+      await sendReply(from, '⏳ *Un momento...* Estoy procesando tu archivo anterior. Cuando termine te respondo.', msg);
+      return;
+    }
 
     // ─── Orquestador: Interceptor de Comandos de Estado ─────────────
     if (lower.includes('activa el modo súper inteligente') ||
