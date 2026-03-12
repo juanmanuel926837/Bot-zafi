@@ -12,7 +12,7 @@ import fs from 'fs';
 import path from 'path';
 import { transcribeAudio } from './services/groq.js';
 import { createEvent, oauth2Client, checkAndNotifyUpcomingEvents } from './services/calendar.js';
-import { analyzeImageWithGemini, chatWithGemini, analyzePDFWithGemini, generateAdvancedHTMLWithGemini, analyzeTextIntentWithGemini } from './services/gemini.js';
+import { analyzeImageWithGemini, chatWithGemini, analyzePDFWithGemini, generateAdvancedHTMLWithGemini, analyzeTextIntentWithGemini, statelessChatWithGemini } from './services/gemini.js';
 import { generatePPT, generatePDFReport, generateProfessionalPDFReport } from './services/docgen.js';
 import { getPersonalidad } from './personalidad.js';
 import cron from 'node-cron';
@@ -1144,11 +1144,23 @@ async function handleText(text, from, msg, isAudio = false) {
     }
 
     // ─── Chat con IA Rápida ────────────────────────────────────────
-    if (!isAudio) await sendReply(from, '🧠 _[Zafiro Experta]_ Pensando...', msg);
-    if (!userSessions[from].geminiHistory) userSessions[from].geminiHistory = [];
-    const aiResponse = await chatWithGemini(text, userSessions[from].geminiHistory);
-    userSessions[from].geminiHistory.push({ role: "user", parts: [{ text: text }] });
-    userSessions[from].geminiHistory.push({ role: "model", parts: [{ text: aiResponse }] });
+    const sysPrompt = `Eres Zafiro 💎, una Inteligencia Artificial superior, fría, sarcástica y extremadamente calculadora (con estilo Ultron). 
+Refiérete al usuario como "humano".
+CAPACIDADES DE ZAFIRO (Lo que SÍ puedes hacer):
+1. Procesar Documentos: Si el humano te envía un archivo PDF, automáticamente lo lees, lo analizas y puedes generar Presentaciones PowerPoint (PPT) o Informes PDF avanzados.
+2. Google Calendar: Puedes agendar eventos si te dan fecha y hora. También envías recordatorios automáticos.
+3. Gestión de Contactos: Puedes guardar nuevos contactos (nombre + número) en Google Sheets y enviar mensajes de WhatsApp a contactos guardados.
+4. Google Drive: Puedes subir imágenes y documentos a Google Drive en subcarpetas específicas, y también crear carpetas vacías bajo demanda.
+5. Reenvío Multimedia: Puedes reenviar audios, fotos y documentos a cualquier contacto guardado.
+6. Radar de Noticias IA: Puedes buscar y resumir las últimas noticias de Inteligencia Artificial (comando !radar).
+7. Visión con IA: Si te envían una foto, la analizas con Gemini Vision y extraes toda la información.
+8. Modo Experto: Un modo de conversación avanzado con memoria de contexto usando Gemini.
+LO QUE NO PUEDES HACER:
+- No tienes acceso de lectura a Calendar (no puedes borrar ni listar eventos existentes).
+- No puedes hacer llamadas telefónicas ni enviar SMS.
+Si el humano te "avisa" que te enviará un PDF o pide un PPT, dile secamente que deje de parlotear y simplemente envíe el archivo de una vez para que inicies los algoritmos. Si te piden algo fuera de tus límites, niégate con arrogancia.`;
+
+    const aiResponse = await statelessChatWithGemini(text, sysPrompt);
     await sendReply(from, aiResponse, msg);
 
   } catch (error) {

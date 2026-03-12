@@ -109,6 +109,27 @@ export async function chatWithGemini(prompt, history = []) {
     }
 }
 
+/**
+ * Chat rápido y sin memoria con Gemini (Ideal para fallbacks y ahorrar RAM)
+ */
+export async function statelessChatWithGemini(prompt, systemInstruction) {
+    try {
+        return await executeWithGeminiFallback('StatelessChat', async (client, modelName) => {
+            const model = client.getGenerativeModel({
+                model: modelName,
+                systemInstruction: systemInstruction
+            });
+
+            const result = await model.generateContent(prompt);
+            const response = await result.response;
+            return response.text().trim();
+        });
+    } catch (error) {
+        console.error("❌ Error en statelessChatWithGemini:", error.message);
+        return "⚠️ *Falla del sistema cognitivo temporal.*";
+    }
+}
+
 // ─── Helper: Extraer texto de un PDF localmente con pdf2json ───────────────
 function extractTextFromPDF(pdfPath) {
     return new Promise((resolve, reject) => {
