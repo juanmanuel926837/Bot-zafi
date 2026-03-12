@@ -1,6 +1,6 @@
 # 💎 Zafiro AI - Asistente Personal por WhatsApp
 
-Zafiro es un asistente virtual avanzado construido para WhatsApp, operando 24/7 sin depender de la API oficial (gracias a Baileys). Integra múltiples inteligencias artificiales (Gemini 2.5, Llama 3.3, Groq Whisper) para agendar citas, leer imágenes, analizar y crear documentos, gestionar contactos en Google Sheets, subir archivos a Google Drive, reenviar multimedia, y enviar boletines de noticias de forma totalmente automatizada.
+Zafiro es un asistente virtual avanzado construido para WhatsApp, operando 24/7 sin depender de la API oficial (gracias a Baileys). Integra múltiples inteligencias artificiales (Gemini 2.5 Flash, Groq Whisper) para agendar citas, leer imágenes, analizar y crear documentos, gestionar contactos en Google Sheets, subir archivos a Google Drive, reenviar multimedia, y enviar boletines de noticias de forma totalmente automatizada.
 
 Este proyecto está diseñado para funcionar en la capa gratuita (Free Tier) de servicios Cloud como Render, Groq y Google AI Studio.
 
@@ -10,7 +10,7 @@ Este proyecto está diseñado para funcionar en la capa gratuita (Free Tier) de 
 
 1. **Agendador de Google Calendar y Meet por Voz y Texto**
    * Transcribe mensajes de audio al instante usando **Groq Whisper**.
-   * Analiza la intención del usuario usando **Llama 3.3 70B** para extraer Título, Fecha, Hora y necesidad de videollamada.
+   * Analiza la intención del usuario usando **Gemini 2.5** para extraer Título, Fecha, Hora y necesidad de videollamada.
    * Crea automáticamente el evento en Google Calendar y si lo pides, incluye enlace de **Google Meet**.
    * **Alertas Activas:** Un *CronJob* escanea tu agenda en silencio cada 15 minutos; si tienes una cita próxima, te alertará automáticamente enviándote un WhatsApp al celular.
 
@@ -45,9 +45,8 @@ El bot está estructurado en módulos bajo la carpeta `/services` para separar l
 ### Stack Tecnológico
 * **Backend:** Node.js, Express (para mantener el bot vivo con Healthchecks).
 * **WhatsApp:** `@whiskeysockets/baileys` (comunicación directa a través de WebSockets).
-* **IA Cognitiva & Texto:** `@google/generative-ai` (Gemini 2.5 Flash, Gemini 2.0 Flash) para análisis profundo y generación de noticias.
-* **IA Rápida (NLP):** Groq API (`llama-3.3-70b-versatile`) para clasificar eventos y chatear por defecto.
-* **IA Audio:** Groq API (`whisper-large-v3`) para transcribir audios .ogg de WhatsApp.
+* **IA Cognitiva, Texto y Decisiones:** `@google/generative-ai` (Gemini 2.5 Flash, Gemini 2.0 Flash) para análisis profundo, generación de noticias, chat casual y clasificación de eventos.
+* **IA Audio (Traductor rápido):** Groq API (`whisper-large-v3`) para transcribir inteligentemente audios .ogg de WhatsApp.
 * **Calendario:** `googleapis` (OAuth2).
 * **Documentos:** `pptxgenjs` (PowerPoint), `pdfkit` (PDF), `pdf2json` (lectura local).
 * **Automatización:** `node-cron` (Jobs programados), `xml2js` (parseo de RSS).
