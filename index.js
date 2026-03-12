@@ -11,8 +11,9 @@ import express from 'express';
 import fs from 'fs';
 import path from 'path';
 import { transcribeAudio } from './services/groq.js';
+import officeParser from 'officeparser';
 import { createEvent, oauth2Client, checkAndNotifyUpcomingEvents } from './services/calendar.js';
-import { analyzeImageWithGemini, chatWithGemini, analyzePDFWithGemini, generateAdvancedHTMLWithGemini, analyzeTextIntentWithGemini, statelessChatWithGemini } from './services/gemini.js';
+import { analyzeImageWithGemini, chatWithGemini, analyzePDFWithGemini, generateAdvancedHTMLWithGemini, analyzeTextIntentWithGemini, statelessChatWithGemini, analyzeTextAsDocument } from './services/gemini.js';
 import { generatePPT, generatePDFReport, generateProfessionalPDFReport } from './services/docgen.js';
 import { getPersonalidad } from './personalidad.js';
 import cron from 'node-cron';
@@ -33,6 +34,7 @@ const userSessions = {};
 const STATE_NORMAL = 'NORMAL';
 const STATE_GEMINI = 'GEMINI';
 const STATE_DOCUMENT = 'DOCUMENT';
+const STATE_PROCESSING = 'PROCESSING'; // Bloqueado mientras analiza un archivo
 
 function getUserState(from) {
   if (!userSessions[from]) {
@@ -73,7 +75,8 @@ function startAutoClearTimer(from, msg) {
   
   userSessions[from].clearTimer = setTimeout(async () => {
     const currentState = getUserState(from);
-    if (currentState === STATE_NORMAL) return; 
+    // No interrumpir si está en pleno procesamiento activo
+    if (currentState === STATE_NORMAL || currentState === STATE_PROCESSING) return; 
     
     if (userSessions[from].imagePath) {
       try { fs.unlinkSync(userSessions[from].imagePath); } catch (e) {}
@@ -285,6 +288,11 @@ async function handleMessage(msg) {
 
   // ─── DOCUMENTOS (Generador PPT/PDF con Gemini) ─────────────────────
   if (messageContent.documentMessage) {
+    // Si ya está procesando un documento, ignorar silenciosamente
+    if (getUserState(from) === STATE_PROCESSING) {
+      await sendReply(from, '⏳ *Espera...* Ya estoy procesando un archivo tuyo. Dame un momento.', msg);
+      return;
+    }
     await handleDocument(msg, from);
     return;
   }
@@ -458,55 +466,80 @@ async function handleDocument(msg, from) {
   let tmpPath = null;
   try {
     const docMsg = msg.message.documentMessage;
-    // Añadir timestamp al nombre para evitar colisiones
-    const rawName = docMsg.fileName || 'documento.pdf';
+    const rawName = docMsg.fileName || 'documento';
+    const mime = docMsg.mimetype || '';
     const fileName = `${Date.now()}_${rawName.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
 
-    console.log(`📄 Procesando documento: ${rawName}`);
-    await sendReply(from, `📥 *${rawName}*\n` + getPersonalidad('recibeDocumento'), msg);
+    // ─── Verificar tipo de archivo soportado ──────────────────────────
+    const ext = rawName.split('.').pop().toLowerCase();
+    const supportedExts = ['pdf', 'docx', 'doc', 'pptx', 'ppt', 'xlsx', 'xls', 'odt', 'odp', 'ods'];
+    if (!supportedExts.includes(ext)) {
+      await sendReply(from, `⚠️ Formato *".${ext}"* no soportado.\nEnvíame: PDF, Word (.docx), PowerPoint (.pptx) o Excel (.xlsx).`, msg);
+      return;
+    }
 
-    // 1. Descargar el documento
-    // Limpiar media anterior para no saturar disco local
-    if (userSessions[from] && userSessions[from].lastMedia && userSessions[from].lastMedia.path) {
+    console.log(`📄 Procesando documento: ${rawName}`);
+
+    // 🔒 Bloquear estado para que nadie interrumpa el análisis
+    setUserState(from, STATE_PROCESSING);
+    await sendReply(from, `📥 *${rawName}*\n` + getPersonalidad('recibeDocumento') + '\n\n_⏳ Analizando con IA... Por favor espera, no envíes nada mientras proceso._', msg);
+
+    // 1. Limpiar media anterior
+    if (userSessions[from]?.lastMedia?.path) {
       const oldPath = userSessions[from].lastMedia.path;
       if (oldPath !== userSessions[from].imagePath && oldPath !== userSessions[from].docPath) {
         try { fs.unlinkSync(oldPath); } catch (e) {}
       }
     }
 
+    // 2. Descargar y guardar archivo
     const buffer = await downloadMediaMessage(msg, 'buffer', {});
     if (!buffer || buffer.length === 0) {
+      setUserState(from, STATE_NORMAL);
       await sendReply(from, getPersonalidad('noEncuentraInfo'), msg);
       return;
     }
 
-    // 2. Guardar archivo temporalmente
     const tmpDir = './tmp';
     if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir);
 
-    // FIX: Evitar archivos huérfanos si el usuario sube otro PDF sin haber elegido opción del anterior
+    // Limpiar doc previo huérfano
     const previousSessionDoc = getUserDocData(from);
-    if (previousSessionDoc && previousSessionDoc.docPath) {
-      try { fs.unlinkSync(previousSessionDoc.docPath); } catch (e) { /* ignorar */ }
+    if (previousSessionDoc?.docPath) {
+      try { fs.unlinkSync(previousSessionDoc.docPath); } catch (e) {}
     }
 
     tmpPath = path.join(tmpDir, fileName);
     fs.writeFileSync(tmpPath, buffer);
 
     if (!userSessions[from]) userSessions[from] = {};
-    userSessions[from].docMime = docMsg.mimetype || 'application/pdf';
+    userSessions[from].docMime = mime;
     userSessions[from].docRawName = rawName;
-    userSessions[from].lastMedia = {
-        type: 'document',
-        path: tmpPath,
-        mime: userSessions[from].docMime,
-        name: rawName
-    };
+    userSessions[from].lastMedia = { type: 'document', path: tmpPath, mime, name: rawName };
 
-    // 3. Analizar con Gemini
-    const analysis = await analyzePDFWithGemini(tmpPath);
+    // 3. Extraer texto según el tipo de archivo
+    let analysis;
+    if (ext === 'pdf') {
+      // PDF: usar el pipeline normal de pdf2json + Gemini
+      analysis = await analyzePDFWithGemini(tmpPath);
+    } else {
+      // Word, PPT, Excel: extraer texto con officeparser → Gemini
+      console.log(`📝 Extrayendo texto de ${ext.toUpperCase()} con officeparser...`);
+      const rawText = await new Promise((resolve, reject) => {
+        officeParser.parseOffice(tmpPath, (data, err) => {
+          if (err) reject(err);
+          else resolve(data);
+        });
+      });
 
-    // 4. Guardar análisis y cambiar estado, incluyendo datos para Drive y reenvío
+      if (!rawText || rawText.trim().length < 10) {
+        throw new Error(`No se pudo extraer texto del archivo ${ext.toUpperCase()}.`);
+      }
+
+      analysis = await analyzeTextAsDocument(rawText.substring(0, 100000));
+    }
+
+    // 4. Guardar análisis y cambiar estado
     setUserDocData(from, analysis, tmpPath);
     setUserState(from, STATE_DOCUMENT);
 
@@ -522,16 +555,15 @@ async function handleDocument(msg, from) {
       msg
     );
 
-    // Iniciar el temporizador de inactividad
+    // 🕐 Dead Man's Switch: si el usuario no responde en 2min, eliminar todo
     startAutoClearTimer(from, msg);
 
   } catch (error) {
     console.error('❌ Error procesando documento:', error);
-    // ⚠️ FIX: Asegurar que el estado no quede bloqueado en STATE_DOCUMENT si hubo error
     setUserState(from, STATE_NORMAL);
     setUserDocData(from, null);
-    await sendReply(from, getPersonalidad('errorTecnico'), msg);
-    // Ya no verificamos ni borramos tmpPath aquí para que lastMedia no sea un puntero roto
+    if (tmpPath) { try { fs.unlinkSync(tmpPath); } catch (e) {} }
+    await sendReply(from, `❌ Error analizando el archivo: ${error.message}\n\nAsegúrate que no sea un PDF escaneado (imagen) sin texto.`, msg);
   }
 }
 

@@ -213,8 +213,46 @@ ${textToSend}`;
 }
 
 /**
- * Genera un reporte HTML profesional avanzado extrayendo texto del PDF localmente y enviando un prompt complejo a Gemini.
+ * Analiza texto ya extraído (de Word, PPT, Excel, etc.) con Gemini 
+ * y devuelve el mismo JSON estructurado que analyzePDFWithGemini.
  */
+export async function analyzeTextAsDocument(textContent) {
+    const prompt = `Eres un analista profesional. Analiza el siguiente texto extraído de un documento y devuelve tu análisis en formato JSON ESTRICTO con esta estructura exacta:
+
+{
+  "title": "Título descriptivo del documento",
+  "sections": [
+    {
+      "title": "Nombre de la sección o tema",
+      "points": ["Punto clave 1", "Punto clave 2", "Punto clave 3"]
+    }
+  ],
+  "conclusions": ["Conclusión 1", "Conclusión 2", "Conclusión 3"]
+}
+
+REGLAS:
+- Genera entre 3 y 8 secciones según la complejidad del documento.
+- Cada sección debe tener entre 2 y 5 puntos clave.
+- Los puntos deben ser oraciones completas y claras, NO copiar textualmente.
+- Genera entre 2 y 4 conclusiones accionables.
+- Responde SOLO con el JSON, sin texto adicional, sin markdown, sin backticks.
+
+TEXTO DEL DOCUMENTO:
+${textContent}`;
+
+    return await executeWithGeminiFallback('DocumentAnalysis', async (client, modelName) => {
+        const model = client.getGenerativeModel({ model: modelName });
+        const result = await model.generateContent(prompt);
+        const response = await result.response;
+        let text = response.text().trim();
+        text = text.replace(/```json/g, '').replace(/```/g, '').trim();
+        const analysis = JSON.parse(text);
+        console.log(`✅ Análisis de documento completado (${modelName}):`, analysis.title);
+        return analysis;
+    });
+}
+
+
 export async function generateAdvancedHTMLWithGemini(pdfPath) {
     try {
         console.log('📖 Extrayendo texto del PDF para diseño avanzado...');
