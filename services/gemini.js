@@ -254,3 +254,87 @@ ${textToSend}`;
         throw error;
     }
 }
+
+/**
+ * Analiza el mensaje del usuario con Gemini para extraer intenciones
+ */
+export async function analyzeTextIntentWithGemini(text) {
+    try {
+        const now = new Date();
+        const peruOffset = 5 * 60 * 60 * 1000;
+        const peruTime = new Date(now.getTime() - peruOffset);
+        const dateString = peruTime.toISOString().replace('T', ' ').substring(0, 19) + ' (UTC-5 Peru)';
+
+        const prompt = `Fecha/Hora actual: ${dateString}.
+Analiza el mensaje del usuario y determina su intención principal. Devuelve tu respuesta EXACTAMENTE en este formato JSON, eligiendo uno de los 4 escenarios (NOTA: Si es una charla casual como hablar de palomas, una simple reacción, o responder dudas generales, elige Escenario 4):
+
+Escenario 1: Agendar Evento
+Si el usuario quiere crear/agendar una cita/reunión.
+{
+  "intent": "calendar_event",
+  "summary": "Título en español",
+  "description": "Texto",
+  "start": "fecha ISO8601",
+  "end": "fecha ISO8601",
+  "requires_meet": false
+}
+
+Escenario 2: Agregar Contacto
+Si el usuario pide guardar/agregar un número o contacto nuevo.
+{
+  "intent": "add_contact",
+  "contactName": "Nombre de la persona",
+  "contactNumber": "Número de teléfono"
+}
+
+Escenario 3: Enviar Mensaje a Contacto
+Si el usuario pide mandar un mensaje a alguien que ya debería estar guardado.
+{
+  "intent": "send_message_to_contact",
+  "contactName": "Nombre de la persona destintaria",
+  "messageToSend": "Contenido del mensaje a enviar"
+}
+
+Escenario 4: Ninguna de las anteriores / Conversación General
+{
+  "intent": "none"
+}
+
+Escenario 5: Reenviar Archivo Multimedia a Contacto
+Si el usuario grabó un audio o subió una foto y en ese mismo instante pide "envíale este audio/foto a [Nombre]".
+{
+  "intent": "forward_media",
+  "contactName": "Nombre de la persona destintaria",
+  "attachedMessage": "Contenido extra"
+}
+
+Escenario 6: Crear Carpeta en Google Drive
+Si el usuario pide crear una carpeta (vacía) en Google Drive.
+{
+  "intent": "create_folder",
+  "folderName": "Nombre exacto de la carpeta a crear"
+}
+
+Reglas:
+- Fechas relativas a ISO8601. Duración evento: 1 hora.
+- Número de teléfono: déjalo exactamente como lo dictan.
+- Responde SOLO con JSON válido. 
+
+Mensaje del usuario: ${text}`;
+
+        return await executeWithGeminiFallback('IntentAnalyzer', async (client, modelName) => {
+            const model = client.getGenerativeModel({ model: modelName });
+            const result = await model.generateContent(prompt);
+            const response = await result.response;
+            let content = response.text().trim();
+            content = content.replace(/```json/g, '').replace(/```/g, '').trim();
+            const parsed = JSON.parse(content);
+            console.log('✅ Evento Gemini:', parsed);
+            return parsed;
+        });
+
+    } catch (error) {
+        console.error('❌ IA Gemini Intent falló:', error.message);
+        return { intent: 'none', error: error.message };
+    }
+}
